@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ferlagod
-// Mis Tareas — https://github.com/ferlagod/mis_tareas
+// Mis Tareas — https://github.com/MisApps-labs/mis_tareas
 
 package com.ferlagod.mistareas.ui.screen
 

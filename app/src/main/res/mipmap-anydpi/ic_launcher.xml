@@ -2,7 +2,7 @@
 <!--
   SPDX-License-Identifier: GPL-3.0-or-later
   Copyright (C) 2026 ferlagod
-  Mis Tareas — https://github.com/ferlagod/mis_tareas
+  Mis Tareas — https://github.com/MisApps-labs/mis_tareas
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
