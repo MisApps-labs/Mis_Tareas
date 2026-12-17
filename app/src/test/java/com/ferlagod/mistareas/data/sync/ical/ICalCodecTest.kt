@@ -184,4 +184,15 @@ class ICalCodecTest {
         assertEquals(-7 * 86_400_000L, ICalCodec.parseDuration("-P1W"))
         assertEquals(0L, ICalCodec.parseDuration("PT0S"))
     }
+
+    @Test
+    fun dueTimeKeepsLocalClockOnDstChanges() {
+        // 29/03/2026 (salta de 2:00 a 3:00) y 25/10/2026 (de 3:00 a 2:00) en Madrid: las 9:00 son las 9:00.
+        for ((date, utc) in listOf(LocalDate.of(2026, 3, 29) to "DUE:20260329T070000Z", LocalDate.of(2026, 10, 25) to "DUE:20261025T080000Z")) {
+            val todo = VTodo(uid = "dst", summary = "Pastilla", dueDay = date.toEpochDay(), dueMinutes = 9 * 60)
+            val out = ICalCodec.write(todo, null, now = 0L, zone = madrid)
+            assertTrue(out, out.contains(utc))
+            assertEquals(9 * 60, ICalCodec.parse(out, madrid)!!.dueMinutes)
+        }
+    }
 }

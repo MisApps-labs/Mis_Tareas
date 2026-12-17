@@ -82,7 +82,10 @@ object Reminders {
         if (!notifyAtDue) return null
         val day = task.dueDay ?: return null
         val minutes = task.dueMinutes ?: return null
-        return LocalDate.ofEpochDay(day).atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+        // Hora de reloj local (no "N minutos desde medianoche"): así el día del cambio de hora
+        // una tarea de las 9:00 avisa a las 9:00 y no a las 8:00 o las 10:00.
+        val m = minutes.coerceIn(0, 24 * 60 - 1)
+        return LocalDate.ofEpochDay(day).atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()
     }
 
     fun triggerAt(context: Context, task: TaskEntity): Long? =

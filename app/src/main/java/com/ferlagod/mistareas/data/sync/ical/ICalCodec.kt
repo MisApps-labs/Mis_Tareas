@@ -330,8 +330,9 @@ object ICalCodec {
             todo.dueDay == null -> emptyList()
             todo.dueMinutes == null -> listOf("DUE;VALUE=DATE:" + LocalDate.ofEpochDay(todo.dueDay).format(DATE_FORMAT))
             else -> {
-                val instant = LocalDate.ofEpochDay(todo.dueDay).atStartOfDay(zone)
-                    .plusMinutes(todo.dueMinutes.toLong()).toInstant()
+                // Hora de reloj local (correcta también el día del cambio de hora).
+                val m = todo.dueMinutes.coerceIn(0, 24 * 60 - 1)
+                val instant = LocalDate.ofEpochDay(todo.dueDay).atTime(m / 60, m % 60).atZone(zone).toInstant()
                 listOf("DUE:" + UTC_FORMAT.format(instant))
             }
         }
