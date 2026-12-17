@@ -58,8 +58,10 @@ class TaskRepository private constructor(context: Context) {
     fun observeToday(today: LocalDate): Flow<List<TaskWithList>> = taskDao.observeDueUntil(today.toEpochDay())
     fun observeImportant(): Flow<List<TaskWithList>> = taskDao.observeImportant()
     /** Búsqueda literal: `%` y `_` no actúan como comodines de LIKE. */
-    fun search(query: String): Flow<List<TaskWithList>> =
-        taskDao.search(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+    fun search(query: String): Flow<List<TaskWithList>> {
+        val (text, tag) = searchArgs(query)
+        return taskDao.search(text, tag)
+    }
 
     suspend fun getTask(id: String): TaskEntity? = taskDao.get(id)
     suspend fun getActiveLists(): List<TaskListEntity> = listDao.getActive()
@@ -419,6 +421,15 @@ class TaskRepository private constructor(context: Context) {
     }
 
     companion object {
+        /**
+         * Texto a buscar y etiqueta (sin `#`), ya escapados para LIKE. Con solo `#` no se busca
+         * por etiqueta: si no, coincidiría cualquier tarea etiquetada.
+         */
+        internal fun searchArgs(query: String): Pair<String, String?> {
+            fun escape(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            return escape(query) to query.trimStart('#').takeIf { it.isNotEmpty() }?.let(::escape)
+        }
+
         @Volatile
         private var INSTANCE: TaskRepository? = null
 

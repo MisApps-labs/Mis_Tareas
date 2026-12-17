@@ -86,13 +86,16 @@ interface TaskDao {
         FROM tasks t JOIN lists l ON l.id = t.list_id
         WHERE t.deleted = 0 AND l.deleted = 0
           AND (t.title LIKE '%' || :query || '%' ESCAPE '\' OR t.notes LIKE '%' || :query || '%' ESCAPE '\'
-               OR t.tags LIKE '%' || LTRIM(:query, '#') || '%' ESCAPE '\')
+               OR (:tag IS NOT NULL AND t.tags LIKE '%' || :tag || '%' ESCAPE '\'))
         ORDER BY t.done, l.position, t.position
         LIMIT 200
         """
     )
-    /** [query] debe llevar escapados `%`, `_` y `\` (ver TaskRepository.search). */
-    fun search(query: String): Flow<List<TaskWithList>>
+    /**
+     * [query] y [tag] deben llevar escapados `%`, `_` y `\`; [tag] es la búsqueda sin `#` delante,
+     * o null si no queda nada (ver TaskRepository.search).
+     */
+    fun search(query: String, tag: String?): Flow<List<TaskWithList>>
 
     /**
      * Tareas pendientes que pueden avisar: con recordatorio o con hora límite
