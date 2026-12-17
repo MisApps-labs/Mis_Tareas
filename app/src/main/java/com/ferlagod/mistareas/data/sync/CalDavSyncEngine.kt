@@ -4,7 +4,7 @@
 
 package com.ferlagod.mistareas.data.sync
 
-import android.util.Log
+import com.ferlagod.mistareas.util.SafeLog
 import androidx.room.withTransaction
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.local.TaskEntity
@@ -228,10 +228,10 @@ class CalDavSyncEngine(
             try {
                 return pullIncremental(list, cal, previous)
             } catch (e: DavInvalidSyncTokenException) {
-                Log.i(TAG, "Token de sincronización caducado; sincronización completa", e)
+                SafeLog.i(TAG, "Token de sincronización caducado; sincronización completa", e)
             } catch (e: DavException) {
                 if (e is DavAuthException || e.code !in setOf(400, 403, 404, 405, 501)) throw e
-                Log.i(TAG, "sync-collection no disponible; sincronización completa", e)
+                SafeLog.i(TAG, "sync-collection no disponible; sincronización completa", e)
             }
         }
         pullFull(list, cal, firstLink)
@@ -381,7 +381,7 @@ class CalDavSyncEngine(
                 pushTask(list, cal, task)
             } catch (e: DavException) {
                 if (e is DavAuthException) throw e
-                Log.w(TAG, "No se pudo subir la tarea ${task.id}", e)
+                SafeLog.w(TAG, "No se pudo subir una tarea", e)
                 if (softError == null) softError = e
             }
         }

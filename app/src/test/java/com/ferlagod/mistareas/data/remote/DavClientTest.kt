@@ -149,4 +149,27 @@ class DavClientTest {
         }
         assertEquals("hola", "hola".toResponseBody().readLimited(maxBytes = 4))
     }
+
+    @Test
+    fun errorMessagesDoNotContainServerOrUser() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setResponseCode(412))
+        server.start()
+        try {
+            val url = server.url("/remote.php/dav/calendars/ana/compra/x.ics").toString()
+            val client = DavClient("ana", "p", listOf(url))
+            for (call in listOf<suspend () -> Unit>({ client.get(url) }, { client.put(url, "x", calendar = true, ifMatch = "e") })) {
+                try {
+                    call()
+                    throw AssertionError("Se esperaba DavException")
+                } catch (e: DavException) {
+                    val text = e.message.orEmpty() + " " + com.ferlagod.mistareas.util.SafeLog.summary(e)
+                    assertFalse(text, text.contains(server.hostName) || text.contains("ana") || text.contains("compra"))
+                }
+            }
+        } finally {
+            server.shutdown()
+        }
+    }
 }

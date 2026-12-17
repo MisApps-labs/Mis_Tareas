@@ -5,7 +5,7 @@
 package com.ferlagod.mistareas.data.sync
 
 import android.content.Context
-import android.util.Log
+import com.ferlagod.mistareas.util.SafeLog
 import androidx.room.withTransaction
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.pref.SyncAccount
@@ -101,7 +101,7 @@ class SyncRepository private constructor(private val context: Context) {
             _state.value = SyncState.Idle
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Error de sincronización", e)
+            SafeLog.w(TAG, "Error de sincronización", e)
             _state.value = SyncState.Failed(e.toSyncError(), (e as? DavException)?.code)
             Result.failure(e)
         }
@@ -143,7 +143,7 @@ class SyncRepository private constructor(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo conectar", e)
+            SafeLog.w(TAG, "No se pudo conectar", e)
             return Result.failure(e)
         }
         mutex.withLock {
