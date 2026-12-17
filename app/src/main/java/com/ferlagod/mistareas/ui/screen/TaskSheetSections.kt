@@ -382,7 +382,7 @@ fun SubtasksCard(
                         .clickable { onOpen(sub) }
                         .padding(end = 14.dp)
                 ) {
-                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp)
+                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp, enabled = enabled)
                     Text(
                         sub.title,
                         style = MaterialTheme.typography.bodyMedium,

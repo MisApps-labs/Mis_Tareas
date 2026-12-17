@@ -84,7 +84,7 @@ class TaskRepository private constructor(context: Context) {
 
     suspend fun updateList(id: String, name: String, color: ListColor) {
         val list = listDao.get(id) ?: return
-        if (list.name == name.trim() && list.color == color.name) return
+        if (list.readOnly || (list.name == name.trim() && list.color == color.name)) return
         listDao.upsert(list.copy(name = name.trim(), color = color.name, updatedAt = now(), dirty = true))
         sync.requestSync()
     }
@@ -145,7 +145,8 @@ class TaskRepository private constructor(context: Context) {
         rrule: String? = null,
         tags: List<String> = emptyList(),
         parentId: String? = null
-    ): String {
+    ): String? {
+        if (isReadOnly(listId)) return null
         val id = Ids.newId()
         db.withTransaction {
             val position = taskDao.maxPosition(listId) + 1

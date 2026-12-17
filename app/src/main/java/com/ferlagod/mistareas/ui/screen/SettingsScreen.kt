@@ -214,7 +214,7 @@ fun SettingsScreen(
                 )
                 Divider()
                 DefaultListRow(
-                    lists = lists.map { it.id to it.name },
+                    lists = lists.filter { !it.readOnly }.map { it.id to it.name },
                     selectedId = viewModel.defaultListId(),
                     onSelect = viewModel::setDefaultList
                 )

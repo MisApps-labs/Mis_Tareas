@@ -570,11 +570,13 @@ private fun ListRow(
                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_list_options, summary.list.name), tint = MaterialTheme.colorScheme.outlineVariant)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.edit_list)) },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    onClick = { showMenu = false; onEdit() }
-                )
+                if (!summary.list.readOnly) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_list)) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = { showMenu = false; onEdit() }
+                    )
+                }
                 if (canMoveUp) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.move_up)) },

@@ -195,7 +195,7 @@ fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
  * Casilla redonda del color de la lista. Al marcarla se rellena con un pequeño rebote.
  */
 @Composable
-fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true) {
     val fill by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "fill")
     val doneLabel = stringResource(R.string.cd_done)
     val pendingLabel = stringResource(R.string.cd_pending)
@@ -203,7 +203,7 @@ fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: 
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
             .semantics { stateDescription = if (checked) doneLabel else pendingLabel },
         contentAlignment = Alignment.Center
     ) {

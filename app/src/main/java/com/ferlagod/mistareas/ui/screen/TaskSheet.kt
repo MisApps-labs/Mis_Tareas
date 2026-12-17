@@ -49,6 +49,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -179,9 +185,10 @@ fun TaskSheet(
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(end = 14.dp, top = 4.dp, bottom = 4.dp)) {
-                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp)
+                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp, enabled = !listReadOnly)
                         BasicTextField(
                             value = title,
+                            readOnly = listReadOnly,
                             onValueChange = { title = it.replace("\n", " ") },
                             textStyle = MaterialTheme.typography.titleMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -211,6 +218,7 @@ fun TaskSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         BasicTextField(
                             value = notes,
+                            readOnly = listReadOnly,
                             onValueChange = { notes = it },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                             cursorBrush = SolidColor(accent),
@@ -248,7 +256,7 @@ fun TaskSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Fecha límite
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            if (!listReadOnly || task.dueDate != null) LockedIf(listReadOnly) { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -298,25 +306,29 @@ fun TaskSheet(
                 }
             }
 
+            } // LockedIf (fecha límite)
+
             Spacer(modifier = Modifier.height(14.dp))
 
             // Repetición
-            RepeatCard(rrule = task.rrule, onSet = { actions.onSetRepeat(task.id, it) })
+            LockedIf(listReadOnly) { RepeatCard(rrule = task.rrule, onSet = { actions.onSetRepeat(task.id, it) }) }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             // Recordatorio
-            ReminderCard(
-                reminderAt = task.reminderAt,
-                dueDate = task.dueDate,
-                today = today,
-                onSet = { actions.onSetReminder(task.id, it) }
-            )
+            LockedIf(listReadOnly) {
+                ReminderCard(
+                    reminderAt = task.reminderAt,
+                    dueDate = task.dueDate,
+                    today = today,
+                    onSet = { actions.onSetReminder(task.id, it) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             // Importante
-            Surface(
+            LockedIf(listReadOnly) { Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
                 onClick = { actions.onSetImportant(task.id, !task.important) },
@@ -333,7 +345,7 @@ fun TaskSheet(
                     Text(stringResource(R.string.important), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(checked = task.important, onCheckedChange = { actions.onSetImportant(task.id, it) })
                 }
-            }
+            } }
 
             Spacer(modifier = Modifier.height(14.dp))
             TagsCard(tags = task.tagList, allTags = allTags, enabled = !listReadOnly, onSet = { actions.onSetTags(task.id, it) })
@@ -343,7 +355,8 @@ fun TaskSheet(
                 SectionCard(current = section, onSelect = { actions.onSetSection(title.ifBlank { task.title }, it) })
             }
 
-            if (lists.size > 1) {
+            // En una lista compartida de solo lectura no se puede mover ni borrar.
+            if (lists.size > 1 && !listReadOnly) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     stringResource(R.string.in_list),
@@ -354,11 +367,13 @@ fun TaskSheet(
                 ListChips(lists = lists.filter { !it.readOnly || it.id == task.listId }, selectedId = task.listId, onSelect = { actions.onMove(task.id, it) })
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            SheetAction(Icons.Rounded.DeleteOutline, stringResource(R.string.delete_task), tint = AccentRed, onClick = {
-                actions.onDelete(task.id)
-                onDismiss()
-            })
+            if (!listReadOnly) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SheetAction(Icons.Rounded.DeleteOutline, stringResource(R.string.delete_task), tint = AccentRed, onClick = {
+                    actions.onDelete(task.id)
+                    onDismiss()
+                })
+            }
         }
     }
 
@@ -396,4 +411,28 @@ private fun DateChip(label: String, onClick: () -> Unit) {
         shape = RoundedCornerShape(10.dp),
         colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.onSurface)
     )
+}
+
+/**
+ * Muestra [content] tal cual o, si [locked], atenuado y sin responder a toques
+ * (lista compartida de solo lectura: se ve la información pero no se puede cambiar).
+ */
+@Composable
+private fun LockedIf(locked: Boolean, content: @Composable () -> Unit) {
+    if (!locked) {
+        content()
+        return
+    }
+    Box(modifier = Modifier.alpha(0.6f).semantics { disabled() }) {
+        content()
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+        )
+    }
 }
