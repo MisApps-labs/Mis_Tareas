@@ -63,9 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -170,13 +170,6 @@ fun EmptyState(icon: ImageVector, title: String, modifier: Modifier = Modifier, 
 /** Icono del estado de sincronización (gira mientras sincroniza). */
 @Composable
 fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
-    val transition = rememberInfiniteTransition(label = "sync")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "angle"
-    )
     val (icon, tint, description) = when (state) {
         SyncState.Disabled -> Triple(Icons.Rounded.CloudOff, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), stringResource(R.string.sync_configure))
         SyncState.Idle -> Triple(Icons.Rounded.CloudDone, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.sync_now))
@@ -184,13 +177,24 @@ fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
         is SyncState.Failed -> Triple(Icons.Rounded.ErrorOutline, AccentRed, stringResource(R.string.sync_error))
     }
     IconButton(onClick = onClick) {
+        // La animación solo existe mientras se sincroniza; el giro se aplica al dibujar.
+        val rotation = if (state == SyncState.Syncing) {
+            val transition = rememberInfiniteTransition(label = "sync")
+            val angle = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -360f,
+                animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+                label = "angle"
+            )
+            Modifier.graphicsLayer { rotationZ = angle.value }
+        } else Modifier
         Icon(
             imageVector = icon,
             contentDescription = description,
             tint = tint,
             modifier = Modifier
                 .size(22.dp)
-                .rotate(if (state == SyncState.Syncing) angle else 0f)
+                .then(rotation)
         )
     }
 }
