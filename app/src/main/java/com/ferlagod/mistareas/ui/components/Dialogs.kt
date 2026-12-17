@@ -200,7 +200,8 @@ fun NewTaskSheet(
                 onAdd = { text, smart ->
                     listId?.let {
                         onAdd(it, text, smart)
-                        added++
+                        // Texto pegado con varias líneas: una tarea por línea.
+                        added += com.ferlagod.mistareas.ui.MainViewModel.splitLines(text).size
                     }
                 }
             )

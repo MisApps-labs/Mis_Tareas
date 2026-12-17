@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,7 +82,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.local.ListSummary
 import com.ferlagod.mistareas.data.local.TaskWithList
@@ -106,6 +110,7 @@ import com.ferlagod.mistareas.ui.theme.AccentStar
 import com.ferlagod.mistareas.ui.theme.isAppInDarkTheme
 import com.ferlagod.mistareas.ui.theme.toColor
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -379,7 +384,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchResultItems(
  */
 @Composable
 private fun HomeHeader(pendingToday: Int, listCount: Int, actions: @Composable () -> Unit) {
-    val hour = remember { LocalTime.now().hour }
+    // Se recalcula mientras la pantalla está a la vista: la app puede quedarse abierta horas.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val hour by produceState(LocalTime.now().hour, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = LocalTime.now().hour
+                delay(60_000)
+            }
+        }
+    }
     val greeting = stringResource(
         when (hour) {
             in 6..12 -> R.string.greeting_morning

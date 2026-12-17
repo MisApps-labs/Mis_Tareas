@@ -6,6 +6,7 @@ package com.ferlagod.mistareas.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.TaskRepository
@@ -68,7 +69,7 @@ data class OpenTask(val listId: String, val taskId: String)
 /** Texto compartido desde otra app, pendiente de decidir a qué lista va. */
 data class SharedText(val lines: List<String>)
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
+class MainViewModel(app: Application, private val savedState: SavedStateHandle) : AndroidViewModel(app) {
 
     private val repo = TaskRepository.getInstance(app)
     private val sync = SyncRepository.getInstance(app)
@@ -106,10 +107,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     /** Texto recibido con "Compartir" o petición de "Nueva tarea" desde el acceso directo. */
-    val pendingShare = MutableStateFlow<SharedText?>(null)
+    // Se guarda en el estado de la actividad: si Android cierra la app mientras el usuario está
+    // en otra, al volver el diálogo sigue ahí (solo si cabe holgado en el Bundle).
+    val pendingShare = MutableStateFlow(savedState.get<ArrayList<String>>(KEY_SHARE)?.let(::SharedText))
     val pendingNewTask = MutableStateFlow(false)
     val pendingOpenTask = MutableStateFlow<OpenTask?>(null)
     val pendingOpenToday = MutableStateFlow(false)
+
+    init {
+        viewModelScope.launch {
+            pendingShare.collect { shared ->
+                if (shared != null && shared.lines.sumOf { it.length } <= MAX_SAVED_SHARE_CHARS) {
+                    savedState[KEY_SHARE] = ArrayList(shared.lines)
+                } else {
+                    savedState.remove<ArrayList<String>>(KEY_SHARE)
+                }
+            }
+        }
+    }
 
     /** Secciones del súper que el usuario ha elegido a mano (lo aprendido). */
     val categoryOverrides: StateFlow<Map<String, ShopCategory>> = repo.observeCategoryOverrides()
@@ -316,6 +331,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** Límites para el texto compartido: más allá no tiene sentido como lista de tareas. */
         const val MAX_SHARED_CHARS = 200_000
         const val MAX_SHARED_LINES = 500
+        private const val KEY_SHARE = "pending_share"
+        private const val MAX_SAVED_SHARE_CHARS = 50_000
 
         fun sharedLines(text: String): List<String> =
             splitLines(text.take(MAX_SHARED_CHARS)).take(MAX_SHARED_LINES)
