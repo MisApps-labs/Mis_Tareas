@@ -100,7 +100,9 @@ object DavXml {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             isExpandEntityReferences = false
-            isXIncludeAware = false
+            // El parser de Android no implementa XInclude ni varias de estas opciones (lanza
+            // UnsupportedOperationException): se aplican solo donde existen.
+            runCatching { isXIncludeAware = false }
             runCatching { setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) }
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
