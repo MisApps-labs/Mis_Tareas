@@ -79,6 +79,14 @@ class DavClient(
             return raw.trim().removePrefix("W/").trim('"').takeIf { it.isNotBlank() }
         }
 
+        /**
+         * Orígenes que ya pidieron Digest: a esos no se envía Basic de entrada (la primera petición
+         * va sin credenciales y se responde al reto), así la contraseña nunca viaja en Basic.
+         */
+        private val digestOrigins: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        private fun originKey(url: HttpUrl) = "${url.scheme}://${url.host}:${url.port}"
+
         fun sameOrigin(a: HttpUrl, b: HttpUrl): Boolean =
             a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
 
@@ -128,9 +136,12 @@ class DavClient(
     private suspend fun <T> call(builder: Request.Builder, block: (Response) -> T): T = withContext(Dispatchers.IO) {
         var request = builder.build()
         if (!isAllowed(request.url)) throw CrossOriginException(request.url.toString())
+        val origin = originKey(request.url)
         // Servidor con Digest: se responde directamente sin volver a enviar Basic.
         if (digest.active) digest.authorization(request.method, request.url)?.let { request = request.newBuilder().header("Authorization", it).build() }
+        else if (origin in digestOrigins) request = request.newBuilder().removeHeader("Authorization").build()
         http.newCall(request).execute().use { response ->
+            if (digest.active) digestOrigins += origin
             response.checkAuth()
             block(response)
         }

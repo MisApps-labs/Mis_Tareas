@@ -117,6 +117,8 @@ dependencies {
     testImplementation(libs.junit)
     // org.json real en los tests (el de android.jar son solo firmas).
     testImplementation(libs.org.json)
+    // Servidor HTTP local para probar DavClient (autenticación, límites) sin red.
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

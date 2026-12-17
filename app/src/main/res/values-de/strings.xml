@@ -140,6 +140,7 @@
     <string name="error_network">Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.</string>
     <string name="error_not_found">Unter dieser Adresse wurde kein Ordner und kein Aufgabenkalender gefunden.</string>
     <string name="error_invalid_url">Die Serveradresse scheint nicht korrekt zu sein.</string>
+    <string name="error_https_required">Die Adresse muss mit https:// beginnen. Android erlaubt keine unverschlüsselten Verbindungen, die dein Passwort preisgeben würden.</string>
     <string name="error_invalid_folder">Dieser Ordnername ist ungültig (vermeide „.“, „..“ und Backslashes).</string>
     <string name="error_server">Der Server hat einen Fehler gemeldet (%d).</string>
     <string name="error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>

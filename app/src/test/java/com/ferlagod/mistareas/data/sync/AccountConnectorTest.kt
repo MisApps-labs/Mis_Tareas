@@ -26,4 +26,17 @@ class AccountConnectorTest {
             }
         }
     }
+
+    @Test
+    fun normalizeServerRequiresHttps() {
+        assertEquals("https://mi-nube.local", AccountConnector.normalizeServer("mi-nube.local/"))
+        assertEquals("https://cloud.example", AccountConnector.normalizeServer("https://cloud.example/index.php/apps/tasks"))
+        for (bad in listOf("http://mi-nube.local", "HTTP://192.168.1.10:5232")) {
+            try {
+                AccountConnector.normalizeServer(bad)
+                throw AssertionError("Se esperaba HttpsRequiredException para «$bad»")
+            } catch (_: HttpsRequiredException) {
+            }
+        }
+    }
 }

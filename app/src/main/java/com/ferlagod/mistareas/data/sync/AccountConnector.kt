@@ -16,6 +16,9 @@ import java.net.URLEncoder
 /** La dirección del servidor no es válida. */
 class InvalidUrlException : IllegalArgumentException("Invalid server URL")
 
+/** Se escribió una dirección `http://`: Android no permite tráfico sin cifrar y la contraseña viajaría en claro. */
+class HttpsRequiredException : IllegalArgumentException("HTTPS required")
+
 /** El nombre de carpeta WebDAV no es válido (`.`, `..`, barras invertidas o caracteres de control). */
 class InvalidFolderException : IllegalArgumentException("Invalid folder")
 
@@ -40,6 +43,7 @@ object AccountConnector {
     fun normalizeServer(input: String): String {
         var url = input.trim()
         if (url.isEmpty()) throw InvalidUrlException()
+        if (url.startsWith("http://", ignoreCase = true)) throw HttpsRequiredException()
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) url = "https://$url"
         url = url.trimEnd('/')
         // Si se pega la URL de la interfaz web de Nextcloud, nos quedamos con la base.

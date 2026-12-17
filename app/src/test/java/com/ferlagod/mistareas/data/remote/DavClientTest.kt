@@ -17,6 +17,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 
 class DavClientTest {
 
@@ -99,5 +103,29 @@ class DavClientTest {
         assertEquals("https://h/dav/files/u/Compra.md", DavClient.childUrl("https://h/dav/files/u/", "Compra.md"))
         // Un "/" dentro del nombre se codifica: nunca crea otro nivel de carpeta.
         assertEquals("https://h/dav/files/u/a%2Fb.ics", DavClient.childUrl("https://h/dav/files/u/", "a/b.ics"))
+    }
+
+    @Test
+    fun knownDigestServersNeverReceiveBasic() = runBlocking {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.getHeader("Authorization")?.startsWith("Digest") == true) MockResponse().setResponseCode(200).setBody("ok")
+                else MockResponse().setResponseCode(401).addHeader("WWW-Authenticate", "Digest realm=\"r\", nonce=\"n\", qop=\"auth\"")
+        }
+        server.start()
+        try {
+            val base = server.url("/dav/").toString()
+            DavClient("u", "p", listOf(base)).get(base + "a.ics")
+            server.takeRequest() // 1ª petición de la primera sesión (aún no se sabe que es Digest).
+            server.takeRequest() // Respuesta al reto.
+            // Una sesión nueva contra el mismo servidor ya no envía Basic.
+            DavClient("u", "p", listOf(base)).get(base + "b.ics")
+            val first = server.takeRequest()
+            assertNull(first.getHeader("Authorization"))
+            assertTrue(server.takeRequest().getHeader("Authorization")!!.startsWith("Digest"))
+        } finally {
+            server.shutdown()
+        }
     }
 }
