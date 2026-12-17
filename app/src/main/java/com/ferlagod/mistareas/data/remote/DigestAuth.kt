@@ -20,6 +20,8 @@ import java.security.SecureRandom
 internal class DigestAuthenticator(
     private val username: String,
     private val password: String,
+    /** Solo se responde a retos de estos orígenes (los del servidor configurado). */
+    private val isAllowed: (HttpUrl) -> Boolean = { true },
     private val newCnonce: () -> String = { ByteArray(8).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) } }
 ) : Authenticator {
 
@@ -31,6 +33,8 @@ internal class DigestAuthenticator(
     val active: Boolean @Synchronized get() = challenge != null
 
     override fun authenticate(route: Route?, response: Response): Request? {
+        // Un reto de otro host (p. ej. tras una redirección) nunca recibe las credenciales.
+        if (!isAllowed(response.request.url)) return null
         val header = response.headers("WWW-Authenticate").firstOrNull { it.trim().startsWith("Digest", ignoreCase = true) }
             ?: return null
         val params = parseParams(header.trim().substring(6))
@@ -59,6 +63,7 @@ internal class DigestAuthenticator(
     /** Cabecera Digest para una petición, o null si aún no hay reto. */
     @Synchronized
     fun authorization(method: String, url: HttpUrl): String? {
+        if (!isAllowed(url)) return null
         val c = challenge ?: return null
         val hash = hashName(c.algorithm) ?: return null
         val uri = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")

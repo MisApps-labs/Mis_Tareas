@@ -75,7 +75,7 @@ class SyncRepository private constructor(private val context: Context) {
     val lastSync: StateFlow<Long?> get() = prefs.lastSync
 
     private fun engineFor(account: SyncAccount): SyncEngine {
-        val client = DavClient(account.username, account.password)
+        val client = DavClient(account.username, account.password, listOf(account.endpoint, account.serverUrl))
         return when (account.mode) {
             SyncMode.CALDAV -> CalDavSyncEngine(db, client, account.endpoint)
             SyncMode.WEBDAV -> WebDavSyncEngine(db, client, account.endpoint)

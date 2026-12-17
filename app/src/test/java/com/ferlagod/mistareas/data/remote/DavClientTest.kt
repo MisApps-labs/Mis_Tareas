@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ferlagod
+// Mis Tareas — https://github.com/MisApps-labs/mis_tareas
+
+package com.ferlagod.mistareas.data.remote
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DavClientTest {
+
+    /** Cliente HTTP falso: registra las peticiones y responde 200 sin tocar la red. */
+    private class Recorder {
+        val requests = mutableListOf<Request>()
+        val client: OkHttpClient = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            requests += chain.request()
+            Response.Builder()
+                .request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("{\"installed\":true}".toResponseBody())
+                .build()
+        }).build()
+    }
+
+    private fun assertCrossOrigin(block: () -> Unit) {
+        try {
+            block()
+            throw AssertionError("Se esperaba CrossOriginException")
+        } catch (_: CrossOriginException) {
+        }
+    }
+
+    @Test
+    fun resolveKeepsSameOriginPaths() {
+        assertEquals("https://cloud.example/dav/cal/x.ics", DavClient.resolve("https://cloud.example/dav/cal/", "/dav/cal/x.ics"))
+        assertEquals("https://cloud.example/dav/cal/x.ics", DavClient.resolve("https://cloud.example/dav/cal/", "x.ics"))
+        assertEquals("https://cloud.example/dav/", DavClient.resolve("https://cloud.example/dav/cal/", "https://cloud.example/dav/"))
+    }
+
+    @Test
+    fun resolveRejectsOtherOrigins() {
+        assertCrossOrigin { DavClient.resolve("https://cloud.example/dav/", "https://evil.example/x") }
+        assertCrossOrigin { DavClient.resolve("https://cloud.example/dav/", "//evil.example/x") }
+        assertCrossOrigin { DavClient.resolve("https://cloud.example/dav/", "http://cloud.example/dav/") }
+        assertCrossOrigin { DavClient.resolve("https://cloud.example/dav/", "https://cloud.example:8443/dav/") }
+    }
+
+    @Test
+    fun requestsToOtherOriginsAreNeverSent() = runBlocking {
+        val recorder = Recorder()
+        val client = DavClient("u", "secret", listOf("https://cloud.example/remote.php/dav/"), recorder.client)
+        try {
+            client.get("https://evil.example/x.ics")
+            throw AssertionError("Se esperaba CrossOriginException")
+        } catch (_: CrossOriginException) {
+        }
+        assertTrue(recorder.requests.isEmpty())
+        client.get("https://cloud.example/remote.php/dav/calendars/u/x.ics")
+        assertEquals(1, recorder.requests.size)
+        assertTrue(recorder.requests.single().header("Authorization")!!.startsWith("Basic "))
+    }
+
+    @Test
+    fun probeNeverSendsCredentials() = runBlocking {
+        val recorder = Recorder()
+        val client = DavClient("u", "secret", listOf("https://cloud.example"), recorder.client)
+        client.probe("https://cloud.example/status.php")
+        assertNull(recorder.requests.single().header("Authorization"))
+    }
+
+    @Test
+    fun isAllowedComparesSchemeHostAndPort() {
+        val client = DavClient("u", "p", listOf("https://Cloud.Example/dav/"))
+        assertTrue(client.isAllowed("https://cloud.example/other/path".toHttpUrl()))
+        assertFalse(client.isAllowed("http://cloud.example/dav/".toHttpUrl()))
+        assertFalse(client.isAllowed("https://cloud.example:444/dav/".toHttpUrl()))
+        assertFalse(client.isAllowed("https://cloud.example.evil/dav/".toHttpUrl()))
+    }
+}

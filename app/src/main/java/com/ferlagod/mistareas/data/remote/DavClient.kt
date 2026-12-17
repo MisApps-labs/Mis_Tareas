@@ -31,6 +31,9 @@ class DavPreconditionException(url: String) : DavException(412, "Precondition fa
 /** 403/409/412 a un sync-collection: el token ya no vale y hay que hacer una sincronización completa. */
 class DavInvalidSyncTokenException(code: Int) : DavException(code, "Invalid sync token ($code)")
 
+/** El servidor apuntó a otro origen (esquema, host o puerto): nunca se le envían las credenciales. */
+class CrossOriginException(url: String) : DavException(0, "Cross-origin URL rejected: $url")
+
 /** Resultado de un GET: contenido y ETag. */
 class DavFile(val body: String, val etag: String?)
 
@@ -43,12 +46,18 @@ class DavFile(val body: String, val etag: String?)
 class DavClient(
     username: String,
     password: String,
-    shared: OkHttpClient = sharedHttpClient
+    /** URLs cuyo origen (esquema, host y puerto) puede recibir las credenciales; cualquier otro se rechaza. */
+    allowedOrigins: Collection<String>,
+    private val shared: OkHttpClient = sharedHttpClient
 ) {
+    private val origins: List<HttpUrl> = allowedOrigins.mapNotNull { it.toHttpUrlOrNull() }
     private val authHeader = Credentials.basic(username, password, Charsets.UTF_8)
-    private val digest = DigestAuthenticator(username, password)
+    private val digest = DigestAuthenticator(username, password, isAllowed = ::isAllowed)
     /** Mismo pool de conexiones que [shared], con respuesta a retos Digest. */
     private val http: OkHttpClient = shared.newBuilder().authenticator(digest).build()
+
+    /** ¿Puede [url] recibir las credenciales? Solo si comparte origen con alguna URL configurada. */
+    fun isAllowed(url: HttpUrl): Boolean = origins.any { sameOrigin(it, url) }
 
     companion object {
         private const val USER_AGENT = "MisTareas-Android"
@@ -70,9 +79,20 @@ class DavClient(
             return raw.trim().removePrefix("W/").trim('"').takeIf { it.isNotBlank() }
         }
 
-        /** Resuelve un href del servidor (normalmente una ruta absoluta) contra una URL base. */
-        fun resolve(base: String, href: String): String =
-            base.toHttpUrl().resolve(href)?.toString() ?: href
+        fun sameOrigin(a: HttpUrl, b: HttpUrl): Boolean =
+            a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && a.port == b.port
+
+        /**
+         * Resuelve un href del servidor (normalmente una ruta absoluta) contra una URL base.
+         * Un href que apunte a otro origen (`https://otro/…`, `//otro/…`) se rechaza con
+         * [CrossOriginException] para no enviar nunca las credenciales fuera del servidor.
+         */
+        fun resolve(base: String, href: String): String {
+            val baseUrl = base.toHttpUrl()
+            val resolved = baseUrl.resolve(href) ?: throw CrossOriginException(href)
+            if (!sameOrigin(baseUrl, resolved)) throw CrossOriginException(resolved.toString())
+            return resolved.toString()
+        }
 
         /** Ruta decodificada y sin barra final, para comparar hrefs que llegan con distinta codificación. */
         fun normalizePath(hrefOrUrl: String): String {
@@ -102,6 +122,7 @@ class DavClient(
 
     private suspend fun <T> call(builder: Request.Builder, block: (Response) -> T): T = withContext(Dispatchers.IO) {
         var request = builder.build()
+        if (!isAllowed(request.url)) throw CrossOriginException(request.url.toString())
         // Servidor con Digest: se responde directamente sin volver a enviar Basic.
         if (digest.active) digest.authorization(request.method, request.url)?.let { request = request.newBuilder().header("Authorization", it).build() }
         http.newCall(request).execute().use { response ->
@@ -157,10 +178,10 @@ class DavClient(
         }
     }
 
-    /** GET sin autenticación para detectar el tipo de servidor; nunca lanza. */
+    /** GET sin autenticación (ni Basic ni Digest) para detectar el tipo de servidor; nunca lanza. */
     suspend fun probe(url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()).execute().use { r ->
+            shared.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()).execute().use { r ->
                 if (r.isSuccessful) r.body?.string() else null
             }
         }.getOrNull()

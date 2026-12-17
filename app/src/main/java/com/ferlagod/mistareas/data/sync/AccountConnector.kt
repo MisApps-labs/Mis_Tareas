@@ -24,7 +24,7 @@ object AccountConnector {
 
     suspend fun connect(mode: SyncMode, serverInput: String, username: String, password: String, folder: String): SyncAccount {
         val server = normalizeServer(serverInput)
-        val client = DavClient(username.trim(), password.trim())
+        val client = DavClient(username.trim(), password.trim(), listOf(server))
         val endpoint = when (mode) {
             SyncMode.WEBDAV -> resolveWebDavFolder(client, server, username.trim(), folder)
             SyncMode.CALDAV -> discoverCalendarHome(client, server)

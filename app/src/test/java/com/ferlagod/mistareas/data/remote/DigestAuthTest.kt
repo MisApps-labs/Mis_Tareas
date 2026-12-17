@@ -48,6 +48,14 @@ class DigestAuthTest {
     }
 
     @Test
+    fun ignoresChallengesFromOtherHosts() {
+        val auth = DigestAuthenticator("u", "p", isAllowed = { it.host == "cloud.example" })
+        val request = Request.Builder().url("https://evil.example/dav/").build()
+        assertNull(auth.authenticate(null, unauthorized(request)))
+        assertNull(auth.authorization("GET", request.url))
+    }
+
+    @Test
     fun parsesParams() {
         val p = DigestAuthenticator.parseParams("realm=\"a, b\", nonce=xyz, stale=TRUE")
         assertEquals("a, b", p["realm"])
