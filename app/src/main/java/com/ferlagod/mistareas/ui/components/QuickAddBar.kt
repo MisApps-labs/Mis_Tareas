@@ -24,13 +24,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Star
@@ -127,7 +127,7 @@ fun QuickAddBar(
                         SmartChip(Icons.Rounded.Repeat, repeatLabel(p.rrule), MaterialTheme.colorScheme.primary) { ignoreSmart = true }
                     }
                     if (p.tags.isNotEmpty()) {
-                        SmartChip(Icons.Rounded.Label, p.tags.joinToString(" ") { "#$it" }, MaterialTheme.colorScheme.primary) { ignoreSmart = true }
+                        SmartChip(Icons.AutoMirrored.Rounded.Label, p.tags.joinToString(" ") { "#$it" }, MaterialTheme.colorScheme.primary) { ignoreSmart = true }
                     }
                 }
             }

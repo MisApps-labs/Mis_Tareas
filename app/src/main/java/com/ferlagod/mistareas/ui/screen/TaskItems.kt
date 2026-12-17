@@ -45,18 +45,12 @@ fun GroupedSwipeRow(
     content: @Composable () -> Unit
 ) {
     val currentOnDelete = rememberUpdatedState(onDelete)
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                currentOnDelete.value()
-                true
-            } else false
-        }
-    )
+    val state = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = state,
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = enabled,
+        onDismiss = { value -> if (value == SwipeToDismissBoxValue.EndToStart) currentOnDelete.value() },
         modifier = modifier.clip(shape),
         backgroundContent = {
             Box(

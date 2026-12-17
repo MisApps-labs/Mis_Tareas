@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -133,9 +134,6 @@ import com.ferlagod.mistareas.ui.components.ConfirmDestructiveDialog
 import com.ferlagod.mistareas.ui.components.READABLE_MAX_WIDTH
 import com.ferlagod.mistareas.ui.theme.AccentRed
 import com.ferlagod.mistareas.util.AppLanguage
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -491,9 +489,13 @@ fun syncErrorText(error: SyncError, code: Int?): String = when (error) {
     SyncError.UNKNOWN -> stringResource(R.string.error_unknown)
 }
 
+/** Fecha y hora con el idioma de la app (que en Android 13+ puede no ser el del sistema). */
+@Composable
 private fun formatTime(timestamp: Long): String {
-    val locale = Locale.getDefault()
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "dMMMjmm"), locale).format(Date(timestamp))
+    val locale = LocalConfiguration.current.locales[0]
+    val pattern = DateFormat.getBestDateTimePattern(locale, "dMMMjmm")
+    return java.time.format.DateTimeFormatter.ofPattern(pattern, locale)
+        .format(java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault()))
 }
 
 // ----------------------------------------------------------------------
@@ -541,7 +543,7 @@ private fun DigestRow(enabled: Boolean, minutes: Int, onEnabledChange: (Boolean)
     var pick by remember { mutableStateOf(false) }
     val is24 = DateFormat.is24HourFormat(context)
     val time = java.time.LocalTime.of(minutes / 60, minutes % 60)
-    val timeText = java.time.format.DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(time)
+    val timeText = java.time.format.DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a", LocalConfiguration.current.locales[0]).format(time)
     Row(
         modifier = Modifier
             .fillMaxWidth()
