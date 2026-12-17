@@ -173,11 +173,36 @@ class TaskRepository private constructor(context: Context) {
     }
 
     /** Añade varias tareas de golpe (texto pegado o compartido, una por línea). */
-    suspend fun addTasks(listId: String, titles: List<String>) {
-        if (titles.isEmpty() || isReadOnly(listId)) return
+    suspend fun addTasks(listId: String, titles: List<String>) = addNewTasks(listId, titles.map { NewTask(it) })
+
+    /** Tarea por crear, ya interpretada (fecha, importante, aviso…). */
+    data class NewTask(
+        val title: String,
+        val due: LocalDate? = null,
+        val important: Boolean = false,
+        val reminderAt: Long? = null,
+        val rrule: String? = null,
+        val tags: List<String> = emptyList()
+    )
+
+    /** Añade varias tareas en una sola transacción y con una sola sincronización. */
+    suspend fun addNewTasks(listId: String, tasks: List<NewTask>) {
+        if (tasks.isEmpty() || isReadOnly(listId)) return
         db.withTransaction {
             var position = taskDao.maxPosition(listId)
-            taskDao.upsertAll(titles.map { TaskEntity(id = Ids.newId(), listId = listId, title = it.trim(), position = ++position) })
+            taskDao.upsertAll(tasks.map {
+                TaskEntity(
+                    id = Ids.newId(),
+                    listId = listId,
+                    title = it.title.trim(),
+                    dueDay = it.due?.toEpochDay(),
+                    priority = if (it.important) 1 else 0,
+                    reminderAt = it.reminderAt,
+                    rrule = it.rrule,
+                    tags = TaskEntity.joinTags(it.tags),
+                    position = ++position
+                )
+            })
         }
         sync.requestSync()
     }

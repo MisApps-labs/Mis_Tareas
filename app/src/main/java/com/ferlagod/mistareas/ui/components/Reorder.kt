@@ -5,19 +5,24 @@
 package com.ferlagod.mistareas.ui.components
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -57,6 +62,30 @@ class ReorderState internal constructor(
         offset += current.offset - target.offset
     }
 
+    /**
+     * Cuánto desplazar la lista en este fotograma: si la tarea arrastrada se acerca al borde de
+     * arriba o de abajo, la lista avanza (más deprisa cuanto más cerca del borde).
+     */
+    internal fun edgeScroll(edgePx: Float, maxStepPx: Float): Float {
+        val key = draggingKey ?: return 0f
+        val current = itemInfo(key) ?: return 0f
+        val layout = listState.layoutInfo
+        val top = current.offset + offset
+        val bottom = top + current.size
+        val start = layout.viewportStartOffset.toFloat()
+        val end = layout.viewportEndOffset.toFloat()
+        return when {
+            top < start + edgePx -> -maxStepPx * ((start + edgePx - top) / edgePx).coerceIn(0f, 1f)
+            bottom > end - edgePx -> maxStepPx * ((bottom - (end - edgePx)) / edgePx).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    }
+
+    /** La lista se ha desplazado [scrolled] px: la tarea se compensa para seguir bajo el dedo. */
+    internal fun onScrolled(scrolled: Float) {
+        offset += scrolled
+    }
+
     internal fun end() {
         draggingKey = null
         offset = 0f
@@ -71,7 +100,25 @@ fun rememberReorderState(
 ): ReorderState {
     val currentOnMove = rememberUpdatedState(onMove)
     val currentCanSwap = rememberUpdatedState(canSwapWith)
-    return remember(listState) { ReorderState(listState, { currentCanSwap.value(it) }, { currentOnMove.value }) }
+    val state = remember(listState) { ReorderState(listState, { currentCanSwap.value(it) }, { currentOnMove.value }) }
+    // Desplazamiento automático al llevar la tarea al borde (para moverla lejos en un solo gesto).
+    val density = LocalDensity.current
+    LaunchedEffect(state, state.draggingKey) {
+        if (state.draggingKey == null) return@LaunchedEffect
+        val edge = with(density) { 64.dp.toPx() }
+        val step = with(density) { 10.dp.toPx() }
+        while (state.draggingKey != null) {
+            val wanted = state.edgeScroll(edge, step)
+            if (wanted != 0f) {
+                val scrolled = listState.scrollBy(wanted)
+                if (scrolled != 0f) state.onScrolled(scrolled)
+            }
+            withFrameNanos { }
+            // Con la lista ya recolocada, se mira si la tarea ha llegado al hueco de otra.
+            if (wanted != 0f) state.drag(0f)
+        }
+    }
+    return state
 }
 
 /** Hace arrastrable un elemento de la lista (con vibración al empezar). */

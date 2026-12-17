@@ -190,16 +190,16 @@ class MainViewModel(app: Application, private val savedState: SavedStateHandle) 
                 return@launch
             }
             val now = LocalTime.now()
-            var withReminder = false
-            for (line in lines) {
+            val tasks = lines.map { line ->
                 val parsed = if (smart && settings.value.smartInput) QuickAddParser.parse(line, today.value) else QuickAddParser.Result(line)
                 // "a las 17": aviso a esa hora el día escrito o, si no se dijo, hoy (o mañana si ya pasó).
                 val reminder = parsed.reminder(today.value, now)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
                 val due = parsed.effectiveDue(today.value, now) ?: forceDue
-                repo.addTask(listId, parsed.title, due, parsed.important || forceImportant, reminderAt = reminder, rrule = parsed.rrule, tags = parsed.tags)
-                if (reminder != null) withReminder = true
+                TaskRepository.NewTask(parsed.title, due, parsed.important || forceImportant, reminder, parsed.rrule, parsed.tags)
             }
-            if (withReminder) checkNotificationPermission()
+            // Todas en una transacción: pegar 100 líneas no son 100 escrituras ni 100 sincronizaciones.
+            repo.addNewTasks(listId, tasks)
+            if (tasks.any { it.reminderAt != null }) checkNotificationPermission()
         }
     }
 
