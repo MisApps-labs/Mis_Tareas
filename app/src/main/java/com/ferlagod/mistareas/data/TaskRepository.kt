@@ -18,6 +18,7 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.local.TaskWithList
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.data.sync.SyncRepository
+import com.ferlagod.mistareas.data.sync.SyncReconcile
 import com.ferlagod.mistareas.util.Ids
 import kotlinx.coroutines.flow.Flow
 import com.ferlagod.mistareas.domain.Recurrence
@@ -357,13 +358,18 @@ class TaskRepository private constructor(context: Context) {
         if (task.synced) {
             taskDao.upsert(task.copy(id = Ids.movedTombstoneId(task.id), deleted = true, dirty = true, updatedAt = now()))
         }
+        // Vuelve a una lista donde dejó su marca de borrado sin sincronizar: recupera ese .ics
+        // (se actualizará con If-Match) en vez de que la marca lo borre en el servidor.
+        val tombstone = SyncReconcile.tombstoneToReuse(task, taskDao.getAllForList(targetListId))
+        if (tombstone != null) taskDao.hardDelete(tombstone.id)
         taskDao.upsert(
             task.copy(
                 listId = targetListId,
                 position = taskDao.maxPosition(targetListId) + 1,
-                remoteHref = null,
-                remoteEtag = null,
-                synced = false,
+                remoteHref = tombstone?.remoteHref,
+                remoteEtag = tombstone?.remoteEtag,
+                remoteRaw = tombstone?.remoteRaw ?: task.remoteRaw,
+                synced = tombstone != null,
                 dirty = true,
                 updatedAt = now()
             )

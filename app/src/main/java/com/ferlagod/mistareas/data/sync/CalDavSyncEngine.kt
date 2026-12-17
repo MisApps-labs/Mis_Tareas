@@ -115,8 +115,12 @@ class CalDavSyncEngine(
                     if (cal != null) client.delete(cal.url)
                     deleteLocally(list.id)
                 }
-                // El calendario se borró en el servidor: se borra la lista.
-                cal == null -> deleteLocally(list.id)
+                // El calendario se borró en el servidor: se borra la lista, salvo que tenga cambios
+                // sin subir (entonces se desvincula y se volverá a crear como calendario propio).
+                cal == null -> {
+                    val orphaned = SyncReconcile.orphanedList(list, taskDao.getAllForList(list.id))
+                    if (orphaned == null) deleteLocally(list.id) else keepOrphaned(orphaned)
+                }
                 else -> {
                     val sharing = list.copy(sharedBy = cal.sharedBy, sharedWith = cal.sharedWith, readOnly = cal.readOnly)
                     if (list.dirty && !cal.readOnly) {
@@ -170,6 +174,15 @@ class CalDavSyncEngine(
             }
         }
         error("unreachable")
+    }
+
+    private suspend fun keepOrphaned(orphaned: SyncReconcile.Orphaned) = db.withTransaction {
+        val keep = orphaned.tasks.associateBy { it.id }
+        for (task in taskDao.getAllForList(orphaned.list.id)) {
+            val kept = keep[task.id]
+            if (kept == null) taskDao.hardDelete(task.id) else taskDao.upsert(kept)
+        }
+        listDao.upsert(orphaned.list)
     }
 
     private suspend fun deleteLocally(listId: String) = db.withTransaction {
@@ -362,7 +375,8 @@ class CalDavSyncEngine(
     }
 
     private suspend fun push(list: TaskListEntity, cal: RemoteCalendar) {
-        for (task in taskDao.getAllForList(list.id).filter { it.dirty }) {
+        // Los borrados primero: así una tarea que vuelve a su lista no choca con su propia marca.
+        for (task in taskDao.getAllForList(list.id).filter { it.dirty }.sortedByDescending { it.deleted }) {
             try {
                 pushTask(list, cal, task)
             } catch (e: DavException) {
@@ -378,6 +392,11 @@ class CalDavSyncEngine(
             task.remoteHref?.let { href ->
                 val url = DavClient.resolve(cal.url, href)
                 val tombstone = Ids.originalId(task.id) != task.id // Marca de una tarea movida a otra lista.
+                // La tarea volvió a esta lista y ocupa el mismo .ics: borrarlo la borraría a ella.
+                if (tombstone && SyncReconcile.isShadowed(task, taskDao.getAllForList(list.id))) {
+                    updateIfUnchanged(task) { taskDao.hardDelete(it.id) }
+                    return
+                }
                 try {
                     client.delete(url, ifMatch = task.remoteEtag)
                 } catch (e: DavPreconditionException) {
