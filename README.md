@@ -74,7 +74,8 @@ color: green
 ```
 
 - Es el formato del plugin **Tasks de Obsidian**: puedes abrir la carpeta en Obsidian, Nextcloud Text o cualquier editor.
-- Las líneas que escribas a mano (sin `🆔`) se convierten en tareas y reciben su identificador en la siguiente sincronización. Los párrafos y propiedades que no son tareas se respetan.
+- Las líneas que escribas a mano (sin `🆔`) se convierten en tareas y reciben su identificador en la siguiente sincronización. Los párrafos y propiedades que no son tareas se respetan, pero se agrupan al principio del archivo (debajo del título): si organizas un archivo en secciones con `##` subtítulos entre tareas, al sincronizar los subtítulos quedan arriba.
+- Al renombrar una lista cambia su título (`# Compra`), no el nombre del archivo `.md`, para no romper los enlaces de Obsidian que apunten a él.
 - Si un archivo cambió en el servidor y también en el móvil, se fusionan **tarea a tarea**: las tareas que tocaste en el móvil conservan tus cambios, el resto recibe los del servidor, y nunca se sobrescribe un archivo sin haber visto su última versión (`If-Match`).
 
 ### Cuándo se sincroniza

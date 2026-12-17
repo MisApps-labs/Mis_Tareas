@@ -90,7 +90,8 @@ object MarkdownCodec {
     private val REMINDER_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
     fun parse(text: String): MdDocument {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        // Sin la marca BOM que añaden algunos editores (rompería la cabecera YAML).
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').split('\n')
         var index = 0
         var frontMatter = emptyList<String>()
         if (lines.firstOrNull()?.trim() == "---") {
@@ -130,7 +131,12 @@ object MarkdownCodec {
                     current = parseTask(taskMatch.groupValues[1], taskMatch.groupValues[2]).copy(parentIndex = parent)
                 }
                 current != null && line.isNotEmpty() && (line[0] == ' ' || line[0] == '\t') -> {
-                    currentNotes += line.trimStart()
+                    currentNotes += unescapeNote(line.trimStart())
+                }
+                // Línea en blanco dentro de una nota (un editor quitó sus espacios): la nota sigue si lo
+                // siguiente vuelve a estar sangrado y no es otra tarea.
+                current != null && line.isBlank() && continuesNote(lines, index) -> {
+                    currentNotes += ""
                 }
                 title == null && tasks.isEmpty() && current == null && HEADING.matches(line) -> {
                     title = HEADING.matchEntire(line)!!.groupValues[1]
@@ -151,6 +157,21 @@ object MarkdownCodec {
             tasks = tasks
         )
     }
+
+    /** ¿Tras las líneas en blanco que empiezan en [from] sigue una línea de nota (sangrada, no tarea)? */
+    private fun continuesNote(lines: List<String>, from: Int): Boolean {
+        val next = (from until lines.size).firstOrNull { lines[it].isNotBlank() }?.let { lines[it] } ?: return false
+        return (next[0] == ' ' || next[0] == '\t') && TASK_LINE.matchEntire(next) == null
+    }
+
+    /**
+     * Una línea de nota que parece una tarea ("- [ ] paso") se escribe con "\" delante para que al
+     * releerla no se convierta en subtarea (en Markdown "\-" se ve como "-").
+     */
+    private fun escapeNote(note: String): String = if (TASK_LINE.matches(note) || note.startsWith("\\")) "\\$note" else note
+
+    private fun unescapeNote(note: String): String =
+        if (note.startsWith("\\") && (TASK_LINE.matches(note.substring(1)) || note.startsWith("\\\\"))) note.substring(1) else note
 
     private fun parseTask(mark: String, rest: String): MdTask {
         var text = rest
@@ -250,7 +271,7 @@ object MarkdownCodec {
             task.id?.let { sb.append(" 🆔 ").append(it) }
             sb.append('\n')
             if (task.notes.isNotBlank()) {
-                task.notes.trimEnd().split('\n').forEach { note -> sb.append(indent).append(NOTE_INDENT).append(note).append('\n') }
+                task.notes.trimEnd().split('\n').forEach { note -> sb.append(indent).append(NOTE_INDENT).append(escapeNote(note)).append('\n') }
             }
             task.id?.let { id -> children[id]?.forEach { writeTask(it, depth + 1) } }
         }

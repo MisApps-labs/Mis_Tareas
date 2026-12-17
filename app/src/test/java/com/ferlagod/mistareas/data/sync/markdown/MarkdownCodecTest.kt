@@ -140,4 +140,41 @@ class MarkdownCodecTest {
         assertTrue("tardó $ms ms", ms < 500)
         assertEquals(listOf("casa", "x1"), MarkdownCodec.parse("- [ ] Leche #casa #x1 #123").tasks.single().tags)
     }
+
+    @Test
+    fun utf8BomDoesNotBreakFrontMatter() {
+        val doc = MarkdownCodec.parse("\uFEFF---\ncolor: green\n---\n\n# Compra\n- [ ] Leche\n")
+        assertEquals(com.ferlagod.mistareas.data.model.ListColor.GREEN, doc.color)
+        assertEquals("Compra", doc.title)
+        assertEquals(listOf("Leche"), doc.tasks.map { it.title })
+        val out = MarkdownCodec.write("Compra", com.ferlagod.mistareas.data.model.ListColor.GREEN, doc.tasks, doc)
+        assertEquals(1, Regex("^---$", RegexOption.MULTILINE).findAll(out).count() / 2)
+    }
+
+    @Test
+    fun crlfFilesAreParsed() {
+        val doc = MarkdownCodec.parse("# Casa\r\n- [ ] Barrer 🆔 a1\r\n    nota\r\n")
+        assertEquals("nota", doc.tasks.single().notes)
+    }
+
+    @Test
+    fun notesLookingLikeTasksRoundTrip() {
+        val task = MdTask(id = "a1", title = "Mudanza", notes = "Pasos:\n- [ ] cajas\n\\otra")
+        val out = MarkdownCodec.write("Casa", com.ferlagod.mistareas.data.model.ListColor.DEFAULT, listOf(task))
+        val back = MarkdownCodec.parse(out).tasks
+        assertEquals(1, back.size)
+        assertEquals(task.notes, back.single().notes)
+    }
+
+    @Test
+    fun multiParagraphNotesSurviveStrippedBlankLines() {
+        val task = MdTask(id = "a1", title = "Receta", notes = "Primer párrafo\n\nSegundo párrafo")
+        val written = MarkdownCodec.write("Cocina", com.ferlagod.mistareas.data.model.ListColor.DEFAULT, listOf(task, MdTask(id = "b2", title = "Otra")))
+        // Un editor quita los espacios de la línea en blanco.
+        val stripped = written.lines().joinToString("\n") { it.trimEnd() }
+        val doc = MarkdownCodec.parse(stripped)
+        assertEquals(listOf("Receta", "Otra"), doc.tasks.map { it.title })
+        assertEquals(task.notes, doc.tasks.first().notes)
+        assertTrue(doc.extra.isEmpty())
+    }
 }
