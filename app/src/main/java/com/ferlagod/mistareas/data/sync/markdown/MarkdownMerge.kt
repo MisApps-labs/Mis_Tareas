@@ -15,7 +15,8 @@ import java.time.ZoneId
  *
  * - Tarea editada en el móvil desde la última sincronización → gana la versión local.
  * - Tarea sin cambios locales → se toma la del servidor.
- * - Borrada en el móvil → se borra también en el fichero.
+ * - Borrada en el móvil → se borra también en el fichero, salvo que otro dispositivo la haya
+ *   editado desde la última sincronización (entonces se conserva la edición).
  * - Desaparecida del fichero y sin cambios locales → se borró en otro dispositivo.
  * - Nueva en el móvil (nunca subida) → se añade al final.
  */
@@ -25,6 +26,8 @@ object MarkdownMerge {
         listId: String,
         local: List<TaskEntity>,
         remote: List<MdTask>,
+        /** Tareas del fichero en la última sincronización, para saber qué se editó fuera. */
+        previous: List<MdTask>? = null,
         zone: ZoneId = ZoneId.systemDefault(),
         now: Long = System.currentTimeMillis(),
         newId: () -> String = Ids::newId
@@ -37,6 +40,7 @@ object MarkdownMerge {
         val result = mutableListOf<TaskEntity>()
         val usedLocal = HashSet<String>()
         val seenRemote = HashSet<String>()
+        val previousById = previous?.filter { it.id != null }?.associateBy { it.id!! }
 
         val idByIndex = HashMap<Int, String>()
         for ((index, task) in remote.withIndex()) {
@@ -51,7 +55,10 @@ object MarkdownMerge {
                 else -> {
                     usedLocal += l.id
                     when {
-                        l.deleted && l.dirty -> Unit
+                        l.deleted && l.dirty ->
+                            if (editedElsewhere(task, previousById?.get(id))) {
+                                result += fromRemote(listId, id, l.copy(id = id, deleted = false), r, zone, now)
+                            }
                         l.dirty -> result += l.copy(id = id)
                         else -> result += fromRemote(listId, id, l, r, zone, now)
                     }
@@ -67,6 +74,10 @@ object MarkdownMerge {
             task.copy(listId = listId, position = index.toLong(), synced = true, dirty = false, deleted = false)
         }
     }
+
+    /** La tarea del fichero cambió respecto a la que había en la última sincronización. */
+    private fun editedElsewhere(current: MdTask, previous: MdTask?): Boolean =
+        previous != null && current.copy(parentIndex = null) != previous.copy(parentIndex = null)
 
     private fun fromRemote(listId: String, id: String, l: TaskEntity?, r: MdTask, zone: ZoneId, now: Long): TaskEntity {
         val dueDay = r.due?.toEpochDay()

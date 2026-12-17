@@ -238,4 +238,10 @@ class ICalCodecTest {
         val reordered = ICalCodec.write(todo.copy(sortOrder = 3), raw, zone = madrid)
         assertTrue(reordered.contains("X-APPLE-SORT-ORDER:3"))
     }
+
+    @Test
+    fun dtstampIsUsedWhenLastModifiedIsMissing() {
+        val ics = "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:x\r\nDTSTAMP:20260301T100000Z\r\nSUMMARY:Leche\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+        assertEquals(java.time.Instant.parse("2026-03-01T10:00:00Z").toEpochMilli(), ICalCodec.parse(ics, java.time.ZoneOffset.UTC)!!.lastModified)
+    }
 }

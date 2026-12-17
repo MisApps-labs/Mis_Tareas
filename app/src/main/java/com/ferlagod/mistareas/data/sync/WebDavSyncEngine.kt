@@ -175,7 +175,8 @@ class WebDavSyncEngine(
         val doc = MarkdownCodec.parse(file.body)
         // Al asociar por primera vez, las tareas locales cuentan como nuevas (se suman a las remotas).
         val localForMerge = if (adopt) tasks.map { it.copy(synced = false) } else tasks
-        val merged = MarkdownMerge.merge(list.id, localForMerge, doc.tasks)
+        val previousTasks = if (adopt) null else list.remoteRaw?.let(MarkdownCodec::parse)?.tasks
+        val merged = MarkdownMerge.merge(list.id, localForMerge, doc.tasks, previousTasks)
         val name = if (list.dirty && !adopt) list.name else doc.title?.takeIf { it.isNotBlank() } ?: list.name
         val color = if (list.dirty && !adopt) list.color else doc.color?.name ?: list.color
         val content = MarkdownCodec.write(name, ListColor.fromKey(color), merged.map { MarkdownMerge.toMd(it) }, doc)

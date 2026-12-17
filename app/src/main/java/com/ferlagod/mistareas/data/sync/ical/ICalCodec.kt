@@ -199,7 +199,8 @@ object ICalCodec {
             priority = first("PRIORITY")?.value?.trim()?.toIntOrNull()?.coerceIn(0, 9) ?: 0,
             sortOrder = first("X-APPLE-SORT-ORDER")?.value?.trim()?.toLongOrNull(),
             created = first("CREATED")?.let { parseInstant(it, zone) },
-            lastModified = first("LAST-MODIFIED")?.let { parseInstant(it, zone) },
+            // Sin LAST-MODIFIED, DTSTAMP (la última vez que se escribió el objeto) es la mejor pista.
+            lastModified = (first("LAST-MODIFIED") ?: first("DTSTAMP"))?.let { parseInstant(it, zone) },
             rrule = first("RRULE")?.value?.trim()?.takeIf { it.isNotEmpty() },
             parentUid = props.firstOrNull { it.name == "RELATED-TO" && isParentRelation(it) }?.value?.trim()?.takeIf { it.isNotEmpty() },
             categories = props.filter { it.name == "CATEGORIES" }.flatMap { splitList(it.value) }.map { unescape(it).trim() }
