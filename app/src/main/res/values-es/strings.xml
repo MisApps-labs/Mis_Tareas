@@ -105,6 +105,11 @@
         <item quantity="many">Añadir %d tareas</item>
         <item quantity="other">Añadir %d tareas</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… y %d más</item>
+        <item quantity="many">… y %d más</item>
+        <item quantity="other">… y %d más</item>
+    </plurals>
     <string name="share_choose_list">A la lista</string>
 
     <!-- Ajustes -->

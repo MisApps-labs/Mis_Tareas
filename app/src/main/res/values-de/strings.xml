@@ -98,6 +98,10 @@
         <item quantity="one">%d Aufgabe hinzufügen</item>
         <item quantity="other">%d Aufgaben hinzufügen</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… und %d weitere</item>
+        <item quantity="other">… und %d weitere</item>
+    </plurals>
     <string name="share_choose_list">In die Liste</string>
 
     <!-- Einstellungen -->

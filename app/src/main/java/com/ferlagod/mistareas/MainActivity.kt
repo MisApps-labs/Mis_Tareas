@@ -62,7 +62,8 @@ private object Routes {
     const val SMART = "smart/{view}"
     const val SETTINGS = "settings"
 
-    fun list(id: String) = "list/$id"
+    /** El id se codifica: un "/" u otro carácter reservado no debe cambiar la ruta (llega de otras apps). */
+    fun list(id: String) = "list/${android.net.Uri.encode(id)}"
     fun smart(view: SmartView) = "smart/${view.name}"
 }
 
@@ -193,9 +194,13 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
 
     LaunchedEffect(pendingOpenTask) {
         val target = pendingOpenTask ?: return@LaunchedEffect
-        navController.navigate(Routes.list(target.listId)) {
-            popUpTo(Routes.HOME)
-            launchSingleTop = true
+        try {
+            navController.navigate(Routes.list(target.listId)) {
+                popUpTo(Routes.HOME)
+                launchSingleTop = true
+            }
+        } catch (e: IllegalArgumentException) {
+            viewModel.pendingOpenTask.value = null
         }
     }
 

@@ -100,6 +100,10 @@
         <item quantity="one">Add %d task</item>
         <item quantity="other">Add %d tasks</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… and %d more</item>
+        <item quantity="other">… and %d more</item>
+    </plurals>
     <string name="share_choose_list">To list</string>
 
     <!-- Settings -->

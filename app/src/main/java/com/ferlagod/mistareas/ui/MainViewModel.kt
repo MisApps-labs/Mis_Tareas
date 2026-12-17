@@ -27,6 +27,7 @@ import com.ferlagod.mistareas.data.sync.SyncRepository
 import com.ferlagod.mistareas.data.sync.toSyncError
 import com.ferlagod.mistareas.domain.QuickAddParser
 import com.ferlagod.mistareas.util.LanguageManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -244,9 +245,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _events.emit(UiEvent.Message(res.getQuantityString(R.plurals.tasks_added_to, lines.size, lines.size, name)))
     }
 
+    /** Texto compartido desde otra app (acotado: cualquier app puede enviarlo). */
     fun receiveSharedText(text: String?) {
-        val lines = splitLines(text.orEmpty())
-        if (lines.isNotEmpty()) pendingShare.value = SharedText(lines)
+        if (text.isNullOrEmpty()) return
+        viewModelScope.launch(Dispatchers.Default) {
+            val lines = sharedLines(text)
+            if (lines.isNotEmpty()) pendingShare.value = SharedText(lines)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -308,6 +313,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private val BULLET = Regex("""^\s*(?:[-*+•·▪◦]\s*(?:\[[ xX]]\s*)?|\d+[.)]\s+|☐\s*|☑\s*|✓\s*)""")
 
         /** Una tarea por línea, sin viñetas ni casillas de Markdown. */
+        /** Límites para el texto compartido: más allá no tiene sentido como lista de tareas. */
+        const val MAX_SHARED_CHARS = 200_000
+        const val MAX_SHARED_LINES = 500
+
+        fun sharedLines(text: String): List<String> =
+            splitLines(text.take(MAX_SHARED_CHARS)).take(MAX_SHARED_LINES)
+
         fun splitLines(text: String): List<String> =
             text.lines().map { it.replace(BULLET, "").trim() }.filter { it.isNotEmpty() }
     }

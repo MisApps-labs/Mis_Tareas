@@ -112,7 +112,11 @@ fun ListScreen(
     }
     val list = loaded.second
     if (loaded.first && (list == null || list.deleted)) {
-        LaunchedEffect(Unit) { onBack() }
+        LaunchedEffect(Unit) {
+            // Un aviso o intent apuntaba a una lista que no existe: se olvida.
+            if (viewModel.pendingOpenTask.value?.listId == listId) viewModel.pendingOpenTask.value = null
+            onBack()
+        }
         return
     }
     if (list == null) return

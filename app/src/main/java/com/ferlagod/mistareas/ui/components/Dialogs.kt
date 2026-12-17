@@ -218,6 +218,8 @@ fun NewTaskSheet(
     }
 }
 
+private const val SHARE_PREVIEW_LINES = 50
+
 /** Texto compartido desde otra app: vista previa y elección de lista. */
 @Composable
 fun ShareToListDialog(
@@ -242,8 +244,17 @@ fun ShareToListDialog(
                         .verticalScroll(rememberScrollState())
                         .padding(12.dp)
                 ) {
-                    lines.forEach { line ->
+                    // Vista previa corta: con cientos de líneas basta con ver las primeras.
+                    lines.take(SHARE_PREVIEW_LINES).forEach { line ->
                         Text("• $line", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (lines.size > SHARE_PREVIEW_LINES) {
+                        val more = lines.size - SHARE_PREVIEW_LINES
+                        Text(
+                            pluralStringResource(R.plurals.share_more, more, more),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
