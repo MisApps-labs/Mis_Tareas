@@ -92,4 +92,12 @@ class SyncReconcileTest {
         assertTrue(t.dirty)
         assertEquals("BEGIN:VCALENDAR", t.remoteRaw)
     }
+
+    @Test
+    fun changedSinceNeedsBothTags() {
+        assertTrue(SyncReconcile.changedSince("a", "b"))
+        assertFalse(SyncReconcile.changedSince("a", "a"))
+        assertFalse(SyncReconcile.changedSince(null, "b"))
+        assertFalse(SyncReconcile.changedSince("a", null))
+    }
 }

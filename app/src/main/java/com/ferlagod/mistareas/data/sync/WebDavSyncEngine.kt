@@ -72,7 +72,16 @@ class WebDavSyncEngine(
             handled += href.lowercase()
             when {
                 list.deleted -> {
-                    if (remote != null) client.delete(fileUrl(href))
+                    // Solo se borra el fichero si sigue como lo vimos (If-Match). Si otro dispositivo
+                    // lo cambió después, ese cambio gana: la lista vuelve como nueva en esta pasada.
+                    val kept = remote != null && (SyncReconcile.changedSince(list.remoteTag, remote.etag) ||
+                        try {
+                            client.delete(fileUrl(href), ifMatch = list.remoteTag)
+                            false
+                        } catch (e: DavPreconditionException) {
+                            true
+                        })
+                    if (kept) handled -= href.lowercase()
                     deleteLocally(list.id)
                 }
                 remote == null -> {

@@ -73,4 +73,7 @@ object SyncReconcile {
     /** Tarea desvinculada del servidor; conserva [TaskEntity.remoteRaw] para no perder lo que añadieron otras apps. */
     fun detachedTask(task: TaskEntity): TaskEntity =
         task.copy(remoteHref = null, remoteEtag = null, synced = false, dirty = true)
+
+    /** ¿Cambió el recurso en el servidor desde que se vio con la etiqueta [known]? (Sin datos, no se sabe.) */
+    fun changedSince(known: String?, current: String?): Boolean = known != null && current != null && known != current
 }

@@ -172,4 +172,24 @@ class DavClientTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun conditionalDeleteSendsIfMatchAndReports412() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(412))
+        server.start()
+        try {
+            val url = server.url("/dav/Compra.md").toString()
+            try {
+                DavClient("u", "p", listOf(url)).delete(url, ifMatch = "abc")
+                throw AssertionError("Se esperaba DavPreconditionException")
+            } catch (_: DavPreconditionException) {
+            }
+            val request = server.takeRequest()
+            assertEquals("DELETE", request.method)
+            assertEquals("\"abc\"", request.getHeader("If-Match"))
+        } finally {
+            server.shutdown()
+        }
+    }
 }
