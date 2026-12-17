@@ -94,7 +94,7 @@
     <string name="in_list">Liste</string>
     <string name="delete_task">Supprimer la tâche</string>
     <plurals name="tasks_deleted">
-        <item quantity="one">Tâche supprimée</item>
+        <item quantity="one">%d tâche supprimée</item>
         <item quantity="many">%d tâches supprimées</item>
         <item quantity="other">%d tâches supprimées</item>
     </plurals>
