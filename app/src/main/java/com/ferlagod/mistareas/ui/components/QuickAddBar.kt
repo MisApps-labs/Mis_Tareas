@@ -179,8 +179,8 @@ fun QuickAddBar(
                     FilledIconButton(
                         onClick = { submit() },
                         shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = contentColorOn(accent)),
-                        modifier = Modifier.size(40.dp)
+                        // Sin tamaño fijo: 40 dp de botón con 48 dp de zona táctil.
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = contentColorOn(accent))
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.add), modifier = Modifier.size(18.dp))
                     }

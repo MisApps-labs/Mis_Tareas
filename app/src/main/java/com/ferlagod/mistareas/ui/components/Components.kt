@@ -202,7 +202,7 @@ fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: 
     val pendingLabel = stringResource(R.string.cd_pending)
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
             .semantics { stateDescription = if (checked) doneLabel else pendingLabel },
@@ -428,22 +428,18 @@ fun ColorPalette(selected: ListColor, onSelect: (ListColor) -> Unit, modifier: M
     val isDark = isAppInDarkTheme()
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         ListColor.entries.forEach { listColor ->
             val color = listColor.toColor(isDark)
             val isSelected = selected == listColor
             val label = listColor.label()
+            // Zona táctil de 48 dp alrededor del círculo de 34 dp.
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(color)
-                    .border(
-                        BorderStroke(if (isSelected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.85f else 0f)),
-                        CircleShape
-                    )
                     .clickable(role = Role.RadioButton) { onSelect(listColor) }
                     .semantics {
                         contentDescription = label
@@ -451,7 +447,19 @@ fun ColorPalette(selected: ListColor, onSelect: (ListColor) -> Unit, modifier: M
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = contentColorOn(color), modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            BorderStroke(if (isSelected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.85f else 0f)),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = contentColorOn(color), modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
