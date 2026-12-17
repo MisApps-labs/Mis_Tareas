@@ -163,9 +163,6 @@ interface TaskDao {
     @Query("SELECT COALESCE(MAX(position), -1) FROM tasks WHERE list_id = :listId")
     suspend fun maxPosition(listId: String): Long
 
-    @Query("SELECT COUNT(*) FROM tasks WHERE dirty = 1")
-    suspend fun dirtyCount(): Int
-
     @Upsert
     suspend fun upsert(task: TaskEntity)
 

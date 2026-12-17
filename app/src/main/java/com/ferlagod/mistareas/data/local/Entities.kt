@@ -75,7 +75,14 @@ data class TaskListEntity(
  */
 @Entity(
     tableName = "tasks",
-    indices = [Index("list_id"), Index("due_day")]
+    indices = [
+        Index("list_id"),
+        Index("due_day"),
+        // Subtareas, "Importantes" y avisos: consultas que se observan de continuo.
+        Index(value = ["list_id", "parent_id"]),
+        Index("priority"),
+        Index("reminder_at")
+    ]
 )
 data class TaskEntity(
     @PrimaryKey val id: String,
