@@ -405,7 +405,7 @@ private fun ConnectForm(
                     onClick = { mode = m; error = null },
                     shape = SegmentedButtonDefaults.itemShape(index, 2)
                 ) {
-                    Text(stringResource(if (m == SyncMode.CALDAV) R.string.mode_caldav_short else R.string.mode_webdav_short), maxLines = 1)
+                    Text(stringResource(if (m == SyncMode.CALDAV) R.string.mode_caldav_short else R.string.mode_webdav_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -5,6 +5,7 @@
 package com.ferlagod.mistareas.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -312,9 +313,9 @@ fun TaskSheet(
                         Text(stringResource(R.string.due_date), style = MaterialTheme.typography.bodyLarge)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val due = task.dueDate
                         if (due != null) {

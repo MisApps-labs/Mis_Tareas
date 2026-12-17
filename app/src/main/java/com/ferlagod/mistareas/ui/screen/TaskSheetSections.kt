@@ -112,7 +112,7 @@ fun ReminderCard(reminderAt: Long?, dueDate: LocalDate?, today: LocalDate, onSet
                 Text(stringResource(R.string.reminder), style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (current != null) {
                     val past = current.isBefore(LocalDateTime.now())
                     InputChip(
@@ -308,7 +308,7 @@ fun RepeatCard(rrule: String?, onSet: (String?) -> Unit) {
                 Text(stringResource(R.string.repeat), style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (custom) {
                     FilterChip(selected = true, onClick = {}, label = { Text(repeatLabel(rrule)) }, shape = RoundedCornerShape(10.dp))
                 }
