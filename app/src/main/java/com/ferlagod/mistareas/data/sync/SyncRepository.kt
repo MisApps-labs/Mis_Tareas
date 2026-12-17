@@ -128,7 +128,8 @@ class SyncRepository private constructor(private val context: Context) {
                 } finally {
                     queued.set(false)
                 }
-                if (result.exceptionOrNull()?.toSyncError() == SyncError.NETWORK) SyncWorker.enqueueWhenOnline(context)
+                val error = result.exceptionOrNull()?.toSyncError()
+                if (error == SyncError.NETWORK || error == SyncError.SERVER) SyncWorker.enqueueWhenOnline(context)
             }
         }
     }
