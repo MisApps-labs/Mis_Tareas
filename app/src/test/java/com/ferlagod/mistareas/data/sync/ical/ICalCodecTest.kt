@@ -195,4 +195,47 @@ class ICalCodecTest {
             assertEquals(9 * 60, ICalCodec.parse(out, madrid)!!.dueMinutes)
         }
     }
+
+    private fun ics(vararg body: String) = (listOf("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTODO", "UID:x", "SUMMARY:Tarea") +
+        body.toList() + listOf("END:VTODO", "END:VCALENDAR")).joinToString("\r\n", postfix = "\r\n")
+
+    @Test
+    fun alarmWithoutTriggerIsSkipped() {
+        val raw = ics(
+            "BEGIN:VALARM", "ACTION:NONE", "END:VALARM",
+            "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER;VALUE=DATE-TIME:20261124T080000Z", "END:VALARM"
+        )
+        val todo = ICalCodec.parse(raw, madrid)!!
+        assertEquals(java.time.Instant.parse("2026-11-24T08:00:00Z").toEpochMilli(), todo.reminder)
+        // Al cambiar el aviso se sustituye ese mismo VALARM y se conserva el de ACTION:NONE.
+        val at = java.time.Instant.parse("2026-11-25T09:00:00Z").toEpochMilli()
+        val out = ICalCodec.write(todo.copy(reminder = at), raw, zone = madrid)
+        assertTrue(out.contains("ACTION:NONE"))
+        assertFalse(out.contains("20261124T080000Z"))
+        assertEquals(2, Regex("BEGIN:VALARM").findAll(out).count())
+        assertEquals(at, ICalCodec.parse(out, madrid)!!.reminder)
+    }
+
+    @Test
+    fun nonIanaTzidsAreResolved() {
+        val mozilla = ICalCodec.parse(ics("DUE;TZID=/mozilla.org/20050126_1/Europe/Madrid:20261124T183000"), ZoneId.of("UTC"))!!
+        assertEquals(18 * 60 + 30 - 60, mozilla.dueMinutes) // 18:30 en Madrid = 17:30 UTC.
+        val windows = ICalCodec.parse(ics("DUE;TZID=Romance Standard Time:20261124T183000"), ZoneId.of("UTC"))!!
+        assertEquals(17 * 60 + 30, windows.dueMinutes)
+        assertEquals(ZoneId.of("America/Argentina/Buenos_Aires"), ICalCodec.resolveZone("/softwarestudio.org/Tzfile/America/Argentina/Buenos_Aires"))
+        assertNull(ICalCodec.resolveZone("Zona inventada"))
+    }
+
+    @Test
+    fun sortOrderIsNotAddedToUnreorderedForeignTasks() {
+        val raw = ics("CREATED:20261101T100000Z", "DTSTAMP:20261101T100000Z")
+        val todo = ICalCodec.parse(raw, madrid)!!
+        val created = java.time.Instant.parse("2026-11-01T10:00:00Z").toEpochMilli()
+        // Posición por defecto (creación en segundos) y otro cambio: no se añade el orden.
+        val edited = ICalCodec.write(todo.copy(summary = "Otra", sortOrder = created / 1000), raw, zone = madrid)
+        assertFalse(edited.contains("X-APPLE-SORT-ORDER"))
+        // Reordenada en la app: sí.
+        val reordered = ICalCodec.write(todo.copy(sortOrder = 3), raw, zone = madrid)
+        assertTrue(reordered.contains("X-APPLE-SORT-ORDER:3"))
+    }
 }

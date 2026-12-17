@@ -63,6 +63,7 @@ class CalDavSyncEngine(
     private var softError: DavException? = null
 
     override suspend fun sync() {
+        renameLegacyAliases()
         val calendars = client.propfind(homeUrl, 1, PROPFIND_CALENDARS)
             ?: throw DavException(404, "Calendar home not found")
         val remote = calendars
@@ -158,6 +159,24 @@ class CalDavSyncEngine(
         }
 
         softError?.let { throw it }
+    }
+
+    /**
+     * Versiones anteriores guardaban los alias de UID duplicado con el separador de las marcas de
+     * movimiento; una tarea activa con ese separador es un alias y pasa a llevar el suyo propio
+     * (así, al borrarla, se respeta If-Match como con cualquier otra tarea).
+     */
+    private suspend fun renameLegacyAliases() {
+        for (list in listDao.getAll()) {
+            val legacy = taskDao.getAllForList(list.id).filter { !it.deleted && Ids.isMovedTombstone(it.id) }
+            if (legacy.isEmpty()) continue
+            db.withTransaction {
+                for (task in legacy) {
+                    taskDao.hardDelete(task.id)
+                    taskDao.upsert(task.copy(id = Ids.duplicateAliasId(Ids.originalId(task.id))))
+                }
+            }
+        }
     }
 
     private suspend fun createCalendar(list: TaskListEntity): RemoteCalendar {
@@ -259,10 +278,11 @@ class CalDavSyncEngine(
         val changed = LinkedHashMap<String, Pair<String, String?>>()
         val gone = HashSet<String>()
         var token: String? = startToken
+        var truncated = false
         // Un servidor puede trocear la respuesta (507 sobre la propia colección): se sigue pidiendo.
-        for (round in 0 until 20) {
+        for (round in 0 until MAX_SYNC_ROUNDS) {
             val result = client.syncCollection(cal.url, token)
-            var truncated = false
+            truncated = false
             for (r in result.responses) {
                 val url = DavClient.resolve(cal.url, r.href)
                 val path = DavClient.normalizePath(url)
@@ -286,6 +306,11 @@ class CalDavSyncEngine(
             }
             token = next
             if (!truncated) break
+        }
+        if (truncated) {
+            // Seguía troceada tras muchas rondas: mejor una completa que quedarse sin parte de las tareas.
+            pullFull(list, cal, firstLink = false)
+            return cal.syncToken
         }
         if (changed.isEmpty() && gone.isEmpty()) return token
 
@@ -356,7 +381,7 @@ class CalDavSyncEngine(
         if (existing == null || current == null) {
             // Nueva. Si otra lista ya usa ese UID (mismo VTODO en dos calendarios), se usa un alias.
             val clash = taskDao.get(todo.uid)
-            val id = if (clash == null) todo.uid else Ids.movedTombstoneId(todo.uid)
+            val id = if (clash == null) todo.uid else Ids.duplicateAliasId(todo.uid)
             taskDao.upsert(fromRemote(listId, id, null, todo, url, etag, raw))
             return@withTransaction
         }
@@ -391,7 +416,7 @@ class CalDavSyncEngine(
         if (task.deleted) {
             task.remoteHref?.let { href ->
                 val url = DavClient.resolve(cal.url, href)
-                val tombstone = Ids.originalId(task.id) != task.id // Marca de una tarea movida a otra lista.
+                val tombstone = Ids.isMovedTombstone(task.id) // Marca de una tarea movida a otra lista.
                 // La tarea volvió a esta lista y ocupa el mismo .ics: borrarlo la borraría a ella.
                 if (tombstone && SyncReconcile.isShadowed(task, taskDao.getAllForList(list.id))) {
                     updateIfUnchanged(task) { taskDao.hardDelete(it.id) }
@@ -528,6 +553,7 @@ class CalDavSyncEngine(
     companion object {
         private const val TAG = "CalDavSync"
         private const val MULTIGET_BATCH = 40
+        private const val MAX_SYNC_ROUNDS = 20
 
         private val PROPFIND_CALENDARS = """
             <?xml version="1.0" encoding="utf-8"?>

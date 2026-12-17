@@ -19,8 +19,19 @@ object Ids {
      */
     fun newId(): String = buildString(12) { repeat(12) { append(ALPHABET[random.nextInt(ALPHABET.length)]) } }
 
+    /**
+     * Separador de los alias de un VTODO que está en dos calendarios con el mismo UID. Es distinto
+     * del de las marcas de movimiento para no confundir un alias (tarea real) con una marca.
+     */
+    const val DUPLICATE_SEPARATOR = "#dup-"
+
     fun movedTombstoneId(taskId: String): String = taskId + MOVED_SEPARATOR + newId()
 
-    /** Id real de una tarea (sin el sufijo de las marcas de borrado por movimiento). */
-    fun originalId(id: String): String = id.substringBefore(MOVED_SEPARATOR)
+    fun duplicateAliasId(uid: String): String = uid + DUPLICATE_SEPARATOR + newId()
+
+    /** ¿Es la marca de borrado que deja una tarea al moverse a otra lista? */
+    fun isMovedTombstone(id: String): Boolean = MOVED_SEPARATOR in id
+
+    /** Id real de una tarea (sin el sufijo de las marcas de movimiento ni de los alias). */
+    fun originalId(id: String): String = id.substringBefore(MOVED_SEPARATOR).substringBefore(DUPLICATE_SEPARATOR)
 }

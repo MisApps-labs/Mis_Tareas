@@ -109,25 +109,36 @@ object ICalCodec {
         return parts
     }
 
-    /** TRIGGER del primer VALARM del primer VTODO (o null si no tiene avisos). */
-    private fun firstAlarmTrigger(lines: List<String>): Property? {
+    /** TRIGGER del primer VALARM del primer VTODO que tenga uno (o null si no tiene avisos). */
+    private fun firstAlarmTrigger(lines: List<String>): Property? = firstAlarm(lines)?.second
+
+    /**
+     * Primer VALARM del primer VTODO con TRIGGER: su posición entre los VALARM de la tarea (para
+     * sustituir ese mismo al escribir) y el TRIGGER. Un VALARM sin TRIGGER (p. ej. `ACTION:NONE`)
+     * se salta.
+     */
+    private fun firstAlarm(lines: List<String>): Pair<Int, Property>? {
         var depth = 0
         var todoDepth = -1
         var alarmDepth = -1
+        var alarmIndex = -1
         for (line in lines) {
             val prop = parseProperty(line) ?: continue
             when (prop.name) {
                 "BEGIN" -> {
                     depth++
                     if (todoDepth < 0 && prop.value.equals("VTODO", ignoreCase = true)) todoDepth = depth
-                    else if (todoDepth > 0 && alarmDepth < 0 && depth == todoDepth + 1 && prop.value.equals("VALARM", ignoreCase = true)) alarmDepth = depth
+                    else if (todoDepth > 0 && depth == todoDepth + 1 && prop.value.equals("VALARM", ignoreCase = true)) {
+                        alarmDepth = depth
+                        alarmIndex++
+                    }
                 }
                 "END" -> {
-                    if (alarmDepth > 0 && depth == alarmDepth) return null // Alarma sin TRIGGER.
-                    if (todoDepth > 0 && depth == todoDepth) return null
+                    if (alarmDepth > 0 && depth == alarmDepth) alarmDepth = -1 // Alarma sin TRIGGER: se sigue buscando.
+                    else if (todoDepth > 0 && depth == todoDepth) return null
                     depth--
                 }
-                "TRIGGER" -> if (alarmDepth > 0 && depth == alarmDepth) return prop
+                "TRIGGER" -> if (alarmDepth > 0 && depth == alarmDepth) return alarmIndex to prop
             }
         }
         return null
@@ -236,10 +247,59 @@ object ICalCodec {
         return if (value.endsWith("Z", ignoreCase = true)) {
             LocalDateTime.parse(value.dropLast(1).take(15), LOCAL_FORMAT).atZone(ZoneOffset.UTC)
         } else {
-            val tz = prop.param("TZID")?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
+            val tz = prop.param("TZID")?.let(::resolveZone) ?: zone
             LocalDateTime.parse(value.take(15), LOCAL_FORMAT).atZone(tz)
         }
     }
+
+    /**
+     * Zona de un TZID: IANA ("Europe/Madrid"), con prefijo de Mozilla/Thunderbird
+     * ("/mozilla.org/20050126_1/Europe/Madrid") o con nombre de Windows/Exchange
+     * ("Romance Standard Time"). null si no se reconoce.
+     */
+    internal fun resolveZone(tzid: String): ZoneId? {
+        val id = tzid.trim().trim('"')
+        runCatching { ZoneId.of(id) }.getOrNull()?.let { return it }
+        WINDOWS_ZONES[id.lowercase()]?.let { return ZoneId.of(it) }
+        // Prefijos tipo "/mozilla.org/…/Europe/Madrid" o "/softwarestudio.org/…": se prueban los últimos segmentos.
+        val segments = id.split('/').filter { it.isNotEmpty() }
+        for (n in 3 downTo 1) {
+            if (segments.size < n) continue
+            runCatching { ZoneId.of(segments.takeLast(n).joinToString("/")) }.getOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    /** Nombres de zona de Windows más habituales (CLDR windowsZones, territorio "001"). */
+    private val WINDOWS_ZONES = mapOf(
+        "utc" to "UTC",
+        "gmt standard time" to "Europe/London",
+        "greenwich standard time" to "Atlantic/Reykjavik",
+        "w. europe standard time" to "Europe/Berlin",
+        "romance standard time" to "Europe/Paris",
+        "central europe standard time" to "Europe/Budapest",
+        "central european standard time" to "Europe/Warsaw",
+        "e. europe standard time" to "Europe/Chisinau",
+        "gtb standard time" to "Europe/Bucharest",
+        "fle standard time" to "Europe/Kiev",
+        "russian standard time" to "Europe/Moscow",
+        "turkey standard time" to "Europe/Istanbul",
+        "morocco standard time" to "Africa/Casablanca",
+        "eastern standard time" to "America/New_York",
+        "central standard time" to "America/Chicago",
+        "mountain standard time" to "America/Denver",
+        "pacific standard time" to "America/Los_Angeles",
+        "central standard time (mexico)" to "America/Mexico_City",
+        "sa pacific standard time" to "America/Bogota",
+        "argentina standard time" to "America/Buenos_Aires",
+        "e. south america standard time" to "America/Sao_Paulo",
+        "pacific sa standard time" to "America/Santiago",
+        "venezuela standard time" to "America/Caracas",
+        "india standard time" to "Asia/Calcutta",
+        "china standard time" to "Asia/Shanghai",
+        "tokyo standard time" to "Asia/Tokyo",
+        "aus eastern standard time" to "Australia/Sydney"
+    )
 
     private fun isParentRelation(prop: Property): Boolean =
         prop.param("RELTYPE")?.equals("PARENT", ignoreCase = true) ?: true
@@ -372,7 +432,10 @@ object ICalCodec {
                 Math.abs(todo.completed - previous.completed) >= 1000)
         "DUE" -> todo.dueDay != previous.dueDay || todo.dueMinutes != previous.dueMinutes
         "PRIORITY" -> todo.priority != previous.priority
-        "X-APPLE-SORT-ORDER" -> todo.sortOrder != null && todo.sortOrder != previous.sortOrder
+        // Una tarea de otra app sin orden propio tiene la posición por defecto (su creación en
+        // segundos): mientras no se reordene, no se le añade X-APPLE-SORT-ORDER.
+        "X-APPLE-SORT-ORDER" -> todo.sortOrder != null && todo.sortOrder != previous.sortOrder &&
+            !(previous.sortOrder == null && previous.created != null && todo.sortOrder == previous.created / 1000)
         "RRULE" -> todo.rrule?.trim() != previous.rrule?.trim()
         "CATEGORIES" -> todo.categories.toSet() != previous.categories.toSet()
         PARENT_KEY -> todo.parentUid != previous.parentUid
@@ -383,15 +446,16 @@ object ICalCodec {
         val managed = managedLines(todo, previous, zone)
         val replace = managed.keys.filter { changed(it, todo, previous) }.toSet() + setOf("LAST-MODIFIED", "DTSTAMP")
         val stamp = UTC_FORMAT.format(Instant.ofEpochMilli(now))
-        // Si cambió el aviso se sustituye el primer VALARM (el que se leyó); los demás se respetan.
+        // Si cambió el aviso se sustituye el VALARM que se leyó (el primero con TRIGGER); los demás se respetan.
         val replaceAlarm = reminderChanged(todo, previous)
+        val targetAlarm = firstAlarm(lines)?.first
         val dueChanged = "DUE" in replace
 
         val out = mutableListOf<String>()
         var depth = 0
         var todoDepth = -1
         var inserted = false
-        var alarmSeen = false
+        var alarmIndex = 0
         var skipDepth = -1
 
         fun insertManaged() {
@@ -424,9 +488,9 @@ object ICalCodec {
                     if (atTodoLevel) insertManaged() // Las propiedades van antes de los VALARM.
                     depth++
                     if (todoDepth == -1 && prop.value.equals("VTODO", ignoreCase = true)) todoDepth = depth
-                    if (atTodoLevel && !alarmSeen && prop.value.equals("VALARM", ignoreCase = true)) {
-                        alarmSeen = true
-                        if (replaceAlarm) {
+                    if (atTodoLevel && prop.value.equals("VALARM", ignoreCase = true)) {
+                        val index = alarmIndex++
+                        if (replaceAlarm && index == targetAlarm) {
                             skipDepth = depth
                             continue
                         }
