@@ -117,4 +117,34 @@ class DavXmlTest {
         assertEquals("Carla", shared.text(Ns.NC, "owner-displayname"))
         assertEquals("principals/users/carla", shared.text(Ns.OC, "owner-principal"))
     }
+
+    private fun assertRejected(xml: String) {
+        try {
+            DavXml.parseMultistatus(xml)
+            throw AssertionError("Se esperaba DavXmlException")
+        } catch (_: DavXmlException) {
+        }
+    }
+
+    @Test
+    fun rejectsExternalEntities() {
+        assertRejected(
+            """<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>""" +
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>&xxe;</d:href></d:response></d:multistatus>"""
+        )
+    }
+
+    @Test
+    fun rejectsBillionLaughs() {
+        assertRejected(
+            """<?xml version="1.0"?><!doctype lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">""" +
+                """<!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">]>""" +
+                """<d:multistatus xmlns:d="DAV:"><d:response><d:href>&lol3;</d:href></d:response></d:multistatus>"""
+        )
+    }
+
+    @Test
+    fun rejectsMalformedXmlWithControlledException() {
+        assertRejected("""<d:multistatus xmlns:d="DAV:"><d:response>""")
+    }
 }

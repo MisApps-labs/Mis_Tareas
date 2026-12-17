@@ -79,7 +79,12 @@ class DavResponse(
             ?.toSet()
 }
 
+/** Respuesta XML del servidor rechazada (mal formada o con DTD). */
+class DavXmlException(message: String) : IllegalStateException(message)
+
 object DavXml {
+
+    private val DOCTYPE = Regex("""<!DOCTYPE""", RegexOption.IGNORE_CASE)
 
     /** Multistatus con el `<d:sync-token>` de la raíz (informe sync-collection). */
     class Multistatus(val responses: List<DavResponse>, val syncToken: String?)
@@ -88,12 +93,28 @@ object DavXml {
 
     fun parseMultistatusWithToken(xml: String): Multistatus {
         if (xml.isBlank()) return Multistatus(emptyList(), null)
+        // Una respuesta WebDAV nunca lleva DTD: se rechaza cualquier DOCTYPE (entidades externas o
+        // "billion laughs"). En Android el parser no admite la característica de Xerces que lo prohíbe,
+        // así que se comprueba aquí antes de parsear.
+        if (DOCTYPE.containsMatchIn(xml)) throw DavXmlException("DOCTYPE not allowed")
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             isExpandEntityReferences = false
+            isXIncludeAware = false
+            runCatching { setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true) }
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
         }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+        val builder = factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities disabled") }
+        }
+        val doc = try {
+            builder.parse(InputSource(StringReader(xml)))
+        } catch (e: org.xml.sax.SAXException) {
+            throw DavXmlException("Malformed XML: ${e.message}")
+        }
         val root = doc.documentElement ?: return Multistatus(emptyList(), null)
         val token = root.children().firstOrNull { it.isDav("sync-token") }?.textContent?.trim()?.takeIf { it.isNotEmpty() }
 
