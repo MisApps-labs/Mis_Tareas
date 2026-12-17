@@ -182,6 +182,8 @@ fun ListScreen(
     }
     val completed = remember(tasks) { tasks.filter { it.done }.sortedByDescending { it.completedAt ?: it.updatedAt } }
 
+    val actionLabels = taskActionLabels()
+
     // Orden provisional mientras se arrastra una tarea.
     var dragOrder by remember { mutableStateOf<List<TaskEntity>?>(null) }
     val pending = dragOrder ?: pendingSorted
@@ -328,8 +330,14 @@ fun ListScreen(
                             shape = groupShape(index, items.size),
                             showDivider = index < items.lastIndex,
                             onDelete = { viewModel.deleteTasks(listOf(task.id)) },
-                        enabled = !readOnly,
-                            modifier = Modifier.animateItem()
+                            enabled = !readOnly,
+                            modifier = Modifier.animateItem().taskActions(
+                                task = task,
+                                labels = actionLabels,
+                                enabled = !readOnly,
+                                onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
+                                onDelete = { viewModel.deleteTasks(listOf(task.id)) }
+                            )
                         ) {
                             TaskRow(
                                 task = task,
@@ -347,12 +355,28 @@ fun ListScreen(
 
                 if (list.sort != SortMode.CATEGORY) itemsIndexed(rows, key = { _, row -> row.first.id }) { index, (task, depth) ->
                     val dragging = reorderState.draggingKey == task.id
+                    // Para TalkBack y acceso por interruptores: lo mismo que arrastrar o deslizar.
+                    val topIndex = if (list.sort == SortMode.MANUAL && !readOnly && depth == 0) pendingSorted.indexOfFirst { it.id == task.id } else -1
+                    fun move(by: Int) {
+                        val order = pendingSorted.map { it.id }.toMutableList()
+                        java.util.Collections.swap(order, topIndex, topIndex + by)
+                        viewModel.reorderTasks(order)
+                    }
                     GroupedSwipeRow(
                         shape = groupShape(index, rows.size),
                         showDivider = index < rows.lastIndex,
                         onDelete = { viewModel.deleteTasks(listOf(task.id)) },
                         enabled = !readOnly,
                         modifier = (if (dragging) Modifier else Modifier.animateItem())
+                            .taskActions(
+                                task = task,
+                                labels = actionLabels,
+                                enabled = !readOnly,
+                                onMoveUp = if (topIndex > 0) ({ move(-1) }) else null,
+                                onMoveDown = if (topIndex >= 0 && topIndex < pendingSorted.lastIndex) ({ move(1) }) else null,
+                                onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
+                                onDelete = { viewModel.deleteTasks(listOf(task.id)) }
+                            )
                             .reorderable(
                                 state = reorderState,
                                 key = task.id,

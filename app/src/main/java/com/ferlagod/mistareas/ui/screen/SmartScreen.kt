@@ -203,7 +203,13 @@ private fun LazyListScope.taskGroup(
             showDivider = index < tasks.lastIndex,
             onDelete = { viewModel.deleteTasks(listOf(item.task.id)) },
             enabled = !item.listReadOnly,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem().taskActions(
+                task = item.task,
+                labels = taskActionLabels(),
+                enabled = !item.listReadOnly,
+                onToggleImportant = { viewModel.setImportant(item.task.id, !item.task.important) },
+                onDelete = { viewModel.deleteTasks(listOf(item.task.id)) }
+            )
         ) {
             TaskRow(
                 task = item.task,

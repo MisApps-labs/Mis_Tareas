@@ -26,8 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ferlagod.mistareas.R
+import com.ferlagod.mistareas.data.local.TaskEntity
 import com.ferlagod.mistareas.ui.components.RowDivider
 import com.ferlagod.mistareas.ui.theme.AccentRed
 
@@ -77,3 +81,38 @@ fun GroupedSwipeRow(
         }
     }
 }
+
+internal class TaskActionLabels(
+    val moveUp: String,
+    val moveDown: String,
+    val markImportant: String,
+    val unmarkImportant: String,
+    val delete: String
+)
+
+/** Acciones de accesibilidad de una fila de tarea (menú de acciones de TalkBack). */
+internal fun Modifier.taskActions(
+    task: TaskEntity,
+    labels: TaskActionLabels,
+    enabled: Boolean,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit
+): Modifier = if (!enabled) this else semantics {
+    customActions = buildList {
+        onMoveUp?.let { add(CustomAccessibilityAction(labels.moveUp) { it(); true }) }
+        onMoveDown?.let { add(CustomAccessibilityAction(labels.moveDown) { it(); true }) }
+        add(CustomAccessibilityAction(if (task.important) labels.unmarkImportant else labels.markImportant) { onToggleImportant(); true })
+        add(CustomAccessibilityAction(labels.delete) { onDelete(); true })
+    }
+}
+
+@Composable
+internal fun taskActionLabels() = TaskActionLabels(
+    moveUp = stringResource(R.string.move_up),
+    moveDown = stringResource(R.string.move_down),
+    markImportant = stringResource(R.string.cd_mark_important),
+    unmarkImportant = stringResource(R.string.cd_unmark_important),
+    delete = stringResource(R.string.delete_task)
+)
