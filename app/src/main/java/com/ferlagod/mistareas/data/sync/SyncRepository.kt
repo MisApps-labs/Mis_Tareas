@@ -58,11 +58,16 @@ fun Throwable.toSyncError(): SyncError = when (this) {
     else -> SyncError.UNKNOWN
 }
 
+/** Pide una sincronización (con una pequeña espera para agrupar cambios seguidos). */
+interface SyncTrigger {
+    fun requestSync(delayMs: Long = 1500)
+}
+
 /**
  * Punto único de sincronización: una sola a la vez (mutex), con estado observable,
  * agrupando los cambios rápidos (al tachar varias tareas seguidas se sincroniza una vez).
  */
-class SyncRepository private constructor(private val context: Context) {
+class SyncRepository private constructor(private val context: Context) : SyncTrigger {
 
     private val db = AppDatabase.getInstance(context)
     private val prefs = SyncPreferences.getInstance(context)
@@ -116,7 +121,7 @@ class SyncRepository private constructor(private val context: Context) {
      * no completarse nunca). La nueva espera al mutex y recoge lo que haya cambiado mientras;
      * si ya hay otra esperando, basta con esa.
      */
-    fun requestSync(delayMs: Long = 1500) {
+    override fun requestSync(delayMs: Long) {
         if (prefs.account.value == null) return
         pending?.cancel()
         pending = scope.launch {

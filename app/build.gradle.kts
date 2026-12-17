@@ -77,6 +77,10 @@ android {
             enableSplit = false
         }
     }
+    sourceSets {
+        // Esquemas exportados de Room, para probar las migraciones con datos.
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
     dependenciesInfo {
         // Sin bloque de dependencias cifrado por Google (requisito para F-Droid / builds reproducibles).
         includeInApk = false
@@ -123,6 +127,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

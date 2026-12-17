@@ -18,6 +18,7 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.local.TaskWithList
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.data.sync.SyncRepository
+import com.ferlagod.mistareas.data.sync.SyncTrigger
 import com.ferlagod.mistareas.data.sync.SyncReconcile
 import com.ferlagod.mistareas.util.Ids
 import kotlinx.coroutines.flow.Flow
@@ -31,12 +32,15 @@ import java.time.temporal.ChronoUnit
  * Operaciones locales sobre listas y tareas. Todo se guarda al instante en el dispositivo;
  * la sincronización con el servidor va detrás, sin bloquear nunca la interfaz.
  */
-class TaskRepository private constructor(context: Context) {
+class TaskRepository internal constructor(
+    private val db: AppDatabase,
+    private val sync: SyncTrigger
+) {
 
-    private val db = AppDatabase.getInstance(context)
+    private constructor(context: Context) : this(AppDatabase.getInstance(context), SyncRepository.getInstance(context))
+
     private val listDao = db.listDao()
     private val taskDao = db.taskDao()
-    private val sync = SyncRepository.getInstance(context)
 
     private fun now() = System.currentTimeMillis()
 
