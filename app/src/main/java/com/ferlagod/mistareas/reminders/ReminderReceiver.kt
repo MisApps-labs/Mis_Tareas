@@ -33,11 +33,14 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_FIRE -> fire(context, taskId!!, intent.getLongExtra(EXTRA_AT, -1L).takeIf { it > 0 })
                     ACTION_DONE -> {
                         Reminders.dismiss(context, taskId!!)
-                        TaskRepository.getInstance(context).setDone(taskId, true)
-                        SyncWorker.enqueueWhenOnline(context)
+                        if (!isStale(context, taskId, intent)) {
+                            TaskRepository.getInstance(context).setDone(taskId, true)
+                            SyncWorker.enqueueWhenOnline(context)
+                        }
                     }
                     ACTION_SNOOZE, ACTION_SNOOZE_SHORT -> {
                         Reminders.dismiss(context, taskId!!)
+                        if (isStale(context, taskId, intent)) return@launch
                         val delay = if (action == ACTION_SNOOZE_SHORT) SNOOZE_SHORT_MS else SNOOZE_MS
                         TaskRepository.getInstance(context).setReminder(taskId, System.currentTimeMillis() + delay)
                         SyncWorker.enqueueWhenOnline(context)
@@ -47,6 +50,16 @@ class ReminderReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+
+    /**
+     * Acción de una notificación antigua: la tarea ya se completó, se borró o su aviso cambió
+     * (p. ej. una repetitiva ya avanzada). Aplicarla la avanzaría otra vez.
+     */
+    private suspend fun isStale(context: Context, taskId: String, intent: Intent): Boolean {
+        val at = intent.getLongExtra(EXTRA_AT, -1L).takeIf { it > 0 } ?: return false
+        val task = AppDatabase.getInstance(context).taskDao().get(taskId) ?: return true
+        return task.done || task.deleted || !Reminders.isCurrent(context, task, at)
     }
 
     private suspend fun fire(context: Context, taskId: String, scheduledAt: Long?) {

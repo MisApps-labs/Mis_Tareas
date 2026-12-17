@@ -126,9 +126,14 @@ object Reminders {
 
         (previous - ids).forEach { alarms.cancel(fireIntent(context, it)) }
         upcoming.forEach { (task, at) -> setAlarm(context, at, fireIntent(context, task.id, at)) }
+        // Avisos en pantalla que ya no corresponden (tarea completada, borrada o con otra hora, desde
+        // la app o por sincronización): se quitan, para que un "Hecha" antiguo no la vuelva a avanzar.
+        val firedBefore = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty()
+        val current = tasks.associate { it.id to triggerAt(it, notifyAtDue) }
+        val stale = staleFired(firedBefore, current)
+        stale.forEach { dismiss(context, it.substringBefore('@')) }
         // Solo se recuerdan los avisos ya mostrados de tareas que siguen pendientes.
-        val alive = tasks.mapTo(HashSet()) { it.id }
-        val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().filterTo(HashSet()) { it.substringBefore('@') in alive }
+        val fired = (firedBefore - stale).filterTo(HashSet()) { it.substringBefore('@') in current }
         prefs.edit {
             putStringSet(KEY_SCHEDULED, ids)
             putStringSet(KEY_FIRED, fired)
@@ -158,6 +163,19 @@ object Reminders {
     }
 
     private fun firedKey(taskId: String, at: Long) = "$taskId@${at / 60_000}"
+
+    /**
+     * Claves de avisos mostrados ("id@minuto") cuya tarea ya no está pendiente o ya no avisa a esa
+     * hora. [current] son las tareas pendientes con su hora de aviso.
+     */
+    fun staleFired(fired: Set<String>, current: Map<String, Long?>): Set<String> = fired.filterTo(HashSet()) { key ->
+        val at = current[key.substringBefore('@')]
+        at == null || firedKey(key.substringBefore('@'), at) != key
+    }
+
+    /** ¿Sigue vigente el aviso de [task] que se mostró para [at]? */
+    fun isCurrent(context: Context, task: TaskEntity, at: Long): Boolean =
+        triggerAt(context, task)?.let { Math.abs(it - at) < 60_000 } == true
 
     fun wasShown(context: Context, taskId: String, at: Long): Boolean =
         firedKey(taskId, at) in context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_FIRED, emptySet()).orEmpty()
@@ -190,7 +208,8 @@ object Reminders {
             Intent(context, ReminderReceiver::class.java)
                 .setAction(action)
                 .setData("mistareas://$action/${task.id}".toUri())
-                .putExtra(ReminderReceiver.EXTRA_TASK_ID, task.id),
+                .putExtra(ReminderReceiver.EXTRA_TASK_ID, task.id)
+                .putExtra(ReminderReceiver.EXTRA_AT, at),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 

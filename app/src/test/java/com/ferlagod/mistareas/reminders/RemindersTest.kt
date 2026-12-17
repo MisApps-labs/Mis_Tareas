@@ -41,4 +41,17 @@ class RemindersTest {
         assertNull(Reminders.triggerAt(task.copy(deleted = true), notifyAtDue = true, zone = madrid))
         assertNull(Reminders.triggerAt(task, notifyAtDue = false, zone = madrid))
     }
+
+    @Test
+    fun staleNotificationsAreDetected() {
+        val at = 1_800_000_000_000L
+        val fired = setOf("a@${at / 60_000}", "b@${at / 60_000}", "c@${at / 60_000}", "d@${at / 60_000}")
+        val current = mapOf(
+            "a" to at,                       // Sigue igual: se queda.
+            "b" to at + 24 * 3_600_000L,     // Repetitiva ya avanzada: fuera.
+            "c" to null                      // Sin aviso ahora: fuera.
+            // "d" ya no está pendiente (completada o borrada): fuera.
+        )
+        assertEquals(setOf("b@${at / 60_000}", "c@${at / 60_000}", "d@${at / 60_000}"), Reminders.staleFired(fired, current))
+    }
 }
