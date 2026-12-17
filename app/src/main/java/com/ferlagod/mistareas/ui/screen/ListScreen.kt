@@ -325,10 +325,10 @@ fun ListScreen(
                 }
 
                 sections.forEach { (category, items) ->
-                    item(key = "section:" + category.name) {
+                    item(key = "section:" + category.name, contentType = "section_header") {
                         SectionHeader(category, items.size, Modifier.animateItem())
                     }
-                    itemsIndexed(items, key = { _, task -> task.id }) { index, task ->
+                    itemsIndexed(items, key = { _, task -> task.id }, contentType = { _, _ -> "task" }) { index, task ->
                         GroupedSwipeRow(
                             shape = groupShape(index, items.size),
                             showDivider = index < items.lastIndex,
@@ -356,7 +356,7 @@ fun ListScreen(
                     }
                 }
 
-                if (list.sort != SortMode.CATEGORY) itemsIndexed(rows, key = { _, row -> row.first.id }) { index, (task, depth) ->
+                if (list.sort != SortMode.CATEGORY) itemsIndexed(rows, key = { _, row -> row.first.id }, contentType = { _, _ -> "task" }) { index, (task, depth) ->
                     val dragging = reorderState.draggingKey == task.id
                     // Para TalkBack y acceso por interruptores: lo mismo que arrastrar o deslizar.
                     val topIndex = if (list.sort == SortMode.MANUAL && !readOnly && depth == 0) pendingSorted.indexOfFirst { it.id == task.id } else -1
@@ -403,7 +403,7 @@ fun ListScreen(
                 }
 
                 if (completed.isNotEmpty()) {
-                    item(key = "completed_header") {
+                    item(key = "completed_header", contentType = "completed_header") {
                         CompletedHeader(
                             count = completed.size,
                             expanded = showCompleted,
@@ -413,7 +413,7 @@ fun ListScreen(
                         )
                     }
                     if (showCompleted) {
-                        itemsIndexed(completed, key = { _, task -> "done:" + task.id }) { index, task ->
+                        itemsIndexed(completed, key = { _, task -> "done:" + task.id }, contentType = { _, _ -> "completed_task" }) { index, task ->
                             GroupedSwipeRow(
                                 shape = groupShape(index, completed.size),
                                 showDivider = index < completed.lastIndex,

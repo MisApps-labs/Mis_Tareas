@@ -265,7 +265,7 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    itemsIndexed(summaries, key = { _, it -> it.list.id }) { index, summary ->
+                    itemsIndexed(summaries, key = { _, it -> it.list.id }, contentType = { _, _ -> "list" }) { index, summary ->
                         Surface(
                             shape = groupShape(index, summaries.size),
                             color = MaterialTheme.colorScheme.surface,
@@ -360,7 +360,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchResultItems(
     today: java.time.LocalDate,
     onOpen: (String) -> Unit
 ) {
-    itemsIndexed(results, key = { _, it -> "s:" + it.task.id }) { index, item ->
+    itemsIndexed(results, key = { _, it -> "s:" + it.task.id }, contentType = { _, _ -> "task" }) { index, item ->
         val color = ListColor.fromKey(item.listColor).toColor(isAppInDarkTheme())
         Surface(shape = groupShape(index, results.size), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             Column {

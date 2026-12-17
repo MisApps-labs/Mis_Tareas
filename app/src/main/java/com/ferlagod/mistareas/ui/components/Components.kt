@@ -340,8 +340,10 @@ fun TaskRow(
 @Composable
 private fun TaskMetaLine(task: TaskEntity, today: LocalDate, done: Boolean, listName: String?, listColor: Color?, subtasks: Pair<Int, Int>?) {
     val due = task.dueDate
-    val reminder = task.reminderAt?.takeIf { !done }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
-    val tags = task.tagList
+    val reminder = remember(task.reminderAt, done) {
+        task.reminderAt?.takeIf { !done }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
+    }
+    val tags = remember(task.tags) { task.tagList }
     if (due == null && task.notes.isBlank() && listName == null && reminder == null && !task.repeats && tags.isEmpty() && subtasks == null) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),

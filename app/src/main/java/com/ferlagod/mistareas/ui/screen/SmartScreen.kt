@@ -191,12 +191,12 @@ private fun LazyListScope.taskGroup(
 ) {
     if (tasks.isEmpty()) return
     if (label != null) {
-        item(key = "label_$key") {
+        item(key = "label_$key", contentType = "label") {
             Spacer(modifier = Modifier.height(8.dp))
             GroupLabel(label, modifier = Modifier.animateItem())
         }
     }
-    itemsIndexed(tasks, key = { _, it -> "$key:${it.task.id}" }) { index, item ->
+    itemsIndexed(tasks, key = { _, it -> "$key:${it.task.id}" }, contentType = { _, _ -> "task" }) { index, item ->
         val color = ListColor.fromKey(item.listColor).toColor(isAppInDarkTheme())
         GroupedSwipeRow(
             shape = groupShape(index, tasks.size),

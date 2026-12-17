@@ -35,14 +35,20 @@ fun dueLabel(day: LocalDate, minutes: Int?, today: LocalDate): String {
         day == today.minusDays(1) -> stringResource(R.string.due_yesterday)
         day.isAfter(today) && day.isBefore(today.plusDays(7)) ->
             day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
-        day.year == today.year -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(day)
-        else -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMyyyy"), locale).format(day)
+        day.year == today.year -> bestFormatter(locale, "dMMM").format(day)
+        else -> bestFormatter(locale, "dMMMyyyy").format(day)
     }
     if (minutes == null) return date
     val time = LocalTime.of(minutes / 60, minutes % 60)
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-    return "$date · " + DateTimeFormatter.ofPattern(pattern, locale).format(time)
+    return "$date · " + formatters.getOrPut(locale to pattern) { DateTimeFormatter.ofPattern(pattern, locale) }.format(time)
 }
+
+/** Cada fila visible pide su fecha en cada composición: los formateadores se crean una sola vez. */
+private val formatters = java.util.concurrent.ConcurrentHashMap<Pair<java.util.Locale, String>, DateTimeFormatter>()
+
+private fun bestFormatter(locale: java.util.Locale, skeleton: String): DateTimeFormatter =
+    formatters.getOrPut(locale to "best:$skeleton") { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale) }
 
 /** "Cada semana", "Cada mes"… o "Se repite" para reglas personalizadas de otras apps. */
 @Composable
