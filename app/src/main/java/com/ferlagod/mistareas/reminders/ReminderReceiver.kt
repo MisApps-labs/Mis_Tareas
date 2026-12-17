@@ -10,6 +10,8 @@ import android.content.Intent
 import com.ferlagod.mistareas.data.TaskRepository
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.sync.SyncWorker
+import com.ferlagod.mistareas.util.SafeLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +48,10 @@ class ReminderReceiver : BroadcastReceiver() {
                         SyncWorker.enqueueWhenOnline(context)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("Reminders", "No se pudo atender el aviso", e)
             } finally {
                 pending.finish()
             }
@@ -97,9 +103,13 @@ class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in HANDLED) return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             try {
                 Reminders.rescheduleAll(context, showMissed = intent.action == Intent.ACTION_BOOT_COMPLETED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("SystemEvents", "No se pudieron reprogramar los avisos", e)
             } finally {
                 pending.finish()
             }
@@ -107,6 +117,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
     }
 
     private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val HANDLED = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

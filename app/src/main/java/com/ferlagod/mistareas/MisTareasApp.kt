@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 class MisTareasApp : Application() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {

@@ -46,6 +46,8 @@ object Reminders {
     private const val PREFS = "mistareas_reminders"
     private const val KEY_SCHEDULED = "scheduled_ids"
     private const val KEY_FIRED = "fired"
+    /** Protege la lectura-modificación-escritura de [KEY_SCHEDULED] y [KEY_FIRED] (alarmas y receptor). */
+    private val prefsLock = Any()
     private const val DIGEST_NOTIFICATION_ID = 0x4d54
     /** Al encender el móvil se recuperan los avisos perdidos de las últimas horas. */
     private const val MISSED_WINDOW_MS = 24 * 60 * 60 * 1000L
@@ -121,6 +123,7 @@ object Reminders {
         val notifyAtDue = AppSettings.getInstance(context).state.value.notifyAtDue
         val upcoming = tasks.mapNotNull { task -> triggerAt(task, notifyAtDue)?.takeIf { it > now }?.let { task to it } }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        synchronized(prefsLock) {
         val previous = prefs.getStringSet(KEY_SCHEDULED, emptySet()).orEmpty()
         val ids = upcoming.mapTo(HashSet()) { it.first.id }
 
@@ -134,9 +137,10 @@ object Reminders {
         stale.forEach { dismiss(context, it.substringBefore('@')) }
         // Solo se recuerdan los avisos ya mostrados de tareas que siguen pendientes.
         val fired = (firedBefore - stale).filterTo(HashSet()) { it.substringBefore('@') in current }
-        prefs.edit {
+        prefs.edit(commit = true) {
             putStringSet(KEY_SCHEDULED, ids)
             putStringSet(KEY_FIRED, fired)
+        }
         }
     }
 
@@ -182,10 +186,12 @@ object Reminders {
 
     private fun markShown(context: Context, taskId: String, at: Long) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().toMutableSet()
-        fired.removeAll { it.substringBefore('@') == taskId }
-        fired += firedKey(taskId, at)
-        prefs.edit { putStringSet(KEY_FIRED, fired) }
+        synchronized(prefsLock) {
+            val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().toMutableSet()
+            fired.removeAll { it.substringBefore('@') == taskId }
+            fired += firedKey(taskId, at)
+            prefs.edit(commit = true) { putStringSet(KEY_FIRED, fired) }
+        }
     }
 
     fun notificationId(taskId: String) = taskId.hashCode()
