@@ -60,4 +60,17 @@ object SyncReconcile {
                     (path != null && other.remoteHref?.let(DavClient::normalizePath) == path))
         }
     }
+
+    /**
+     * Lista desvinculada del servidor (al desconectar la cuenta o cambiar de servidor): queda como
+     * nueva, propia y editable. Lo de compartir pertenecía a la cuenta anterior.
+     */
+    fun detachedList(list: TaskListEntity): TaskListEntity = list.copy(
+        remoteHref = null, remoteTag = null, remoteRaw = null, syncToken = null,
+        sharedBy = null, sharedWith = null, readOnly = false, dirty = true
+    )
+
+    /** Tarea desvinculada del servidor; conserva [TaskEntity.remoteRaw] para no perder lo que añadieron otras apps. */
+    fun detachedTask(task: TaskEntity): TaskEntity =
+        task.copy(remoteHref = null, remoteEtag = null, synced = false, dirty = true)
 }

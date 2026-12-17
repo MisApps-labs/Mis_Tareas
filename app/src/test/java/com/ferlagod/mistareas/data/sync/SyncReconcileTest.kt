@@ -70,4 +70,26 @@ class SyncReconcileTest {
         // Sin tarea activa equivalente, la marca se propaga como siempre.
         assertFalse(SyncReconcile.isShadowed(tombstone, listOf(tombstone, task("y"))))
     }
+
+    @Test
+    fun detachingFromServerUnlocksSharedLists() {
+        val shared = list(sharedBy = "Luis").copy(readOnly = true, remoteRaw = "raw")
+        val detached = SyncReconcile.detachedList(shared)
+        assertNull(detached.remoteHref)
+        assertNull(detached.remoteTag)
+        assertNull(detached.remoteRaw)
+        assertNull(detached.syncToken)
+        assertNull(detached.sharedBy)
+        assertNull(detached.sharedWith)
+        assertFalse(detached.readOnly)
+        assertTrue(detached.dirty)
+        assertNull(SyncReconcile.detachedList(list()).sharedWith)
+
+        val t = SyncReconcile.detachedTask(task("x").copy(remoteRaw = "BEGIN:VCALENDAR"))
+        assertNull(t.remoteHref)
+        assertNull(t.remoteEtag)
+        assertFalse(t.synced)
+        assertTrue(t.dirty)
+        assertEquals("BEGIN:VCALENDAR", t.remoteRaw)
+    }
 }

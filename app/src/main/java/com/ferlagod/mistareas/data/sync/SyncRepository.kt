@@ -182,10 +182,10 @@ class SyncRepository private constructor(private val context: Context) {
                 listDao.hardDelete(list.id)
                 continue
             }
-            listDao.upsert(list.copy(remoteHref = null, remoteTag = null, remoteRaw = null, syncToken = null, dirty = true))
+            listDao.upsert(SyncReconcile.detachedList(list))
             for (task in taskDao.getAllForList(list.id)) {
                 if (task.deleted) taskDao.hardDelete(task.id)
-                else taskDao.upsert(task.copy(remoteHref = null, remoteEtag = null, synced = false, dirty = true))
+                else taskDao.upsert(SyncReconcile.detachedTask(task))
             }
         }
     }
