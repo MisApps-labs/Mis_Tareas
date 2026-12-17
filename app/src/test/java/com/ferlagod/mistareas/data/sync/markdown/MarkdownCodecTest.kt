@@ -113,6 +113,15 @@ class MarkdownCodecTest {
     }
 
     @Test
+    fun windowsReservedNamesAreAvoided() {
+        assertEquals("_CON.md", MarkdownCodec.fileNameFor("CON", emptySet()))
+        assertEquals("_nul.md", MarkdownCodec.fileNameFor("nul", emptySet()))
+        assertEquals("_Com1.txt.md", MarkdownCodec.fileNameFor("Com1.txt", emptySet()))
+        assertEquals("Consola.md", MarkdownCodec.fileNameFor("Consola", emptySet()))
+        assertEquals("COM10.md", MarkdownCodec.fileNameFor("COM10", emptySet()))
+    }
+
+    @Test
     fun reminders() {
         val doc = MarkdownCodec.parse("- [ ] Dentista 📅 2026-11-10 ⏰ 2026-11-10 09:30 🆔 d1")
         val task = doc.tasks.single()

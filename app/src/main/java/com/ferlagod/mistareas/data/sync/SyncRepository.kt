@@ -37,7 +37,7 @@ interface SyncEngine {
 }
 
 /** Tipo de error, para mostrar un mensaje comprensible. */
-enum class SyncError { AUTH, NETWORK, NOT_FOUND, INVALID_URL, SERVER, UNKNOWN }
+enum class SyncError { AUTH, NETWORK, NOT_FOUND, INVALID_URL, INVALID_FOLDER, SERVER, UNKNOWN }
 
 sealed interface SyncState {
     data object Disabled : SyncState
@@ -50,6 +50,7 @@ fun Throwable.toSyncError(): SyncError = when (this) {
     is DavAuthException -> SyncError.AUTH
     is ServiceNotFoundException -> SyncError.NOT_FOUND
     is InvalidUrlException -> SyncError.INVALID_URL
+    is InvalidFolderException -> SyncError.INVALID_FOLDER
     is DavException -> if (code == 404 || code == 409) SyncError.NOT_FOUND else SyncError.SERVER
     is javax.net.ssl.SSLException -> SyncError.NETWORK
     is IOException -> SyncError.NETWORK

@@ -143,6 +143,7 @@
     <string name="error_network">Impossibile raggiungere il server. Controlla l’indirizzo e la connessione.</string>
     <string name="error_not_found">Nessuna cartella né calendario di attività trovato a questo indirizzo.</string>
     <string name="error_invalid_url">L’indirizzo del server non sembra corretto.</string>
+    <string name="error_invalid_folder">Questo nome di cartella non è valido (evita «.», «..» e le barre rovesciate).</string>
     <string name="error_server">Il server ha restituito un errore (%d).</string>
     <string name="error_unknown">Qualcosa è andato storto. Riprova.</string>
     <string name="smart_input">Inserimento intelligente</string>

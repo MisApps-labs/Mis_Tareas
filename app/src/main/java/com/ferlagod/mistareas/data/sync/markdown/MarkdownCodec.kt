@@ -272,12 +272,16 @@ object MarkdownCodec {
             .trim('.')
             .take(60)
             .ifBlank { "Lista" }
+            // Windows no admite CON, PRN, AUX, NUL, COM1-9 ni LPT1-9 (con cualquier extensión).
+            .let { if (it.substringBefore('.').trim().uppercase() in WINDOWS_RESERVED) "_$it" else it }
         val lowerTaken = taken.map { it.lowercase() }.toSet()
         var candidate = "$base.md"
         var n = 2
         while (candidate.lowercase() in lowerTaken) candidate = "$base $n.md".also { n++ }
         return candidate
     }
+
+    private val WINDOWS_RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 }
 
 /** Repeticiones del plugin Tasks de Obsidian ("every 2 weeks on Monday, Friday") ⇄ RRULE. */

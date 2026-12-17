@@ -100,7 +100,12 @@ class DavClient(
             return runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path).trimEnd('/')
         }
 
+        /**
+         * URL de un miembro directo de la colección. [name] es un único segmento (OkHttp codifica `/` y `\\`);
+         * `.` y `..` se rechazan porque OkHttp los interpreta y subirían de carpeta.
+         */
         fun childUrl(collectionUrl: String, name: String): String {
+            require(name.isNotEmpty() && name != "." && name != "..") { "Invalid path segment" }
             val base = collectionUrl.toHttpUrl()
             val builder: HttpUrl.Builder = base.newBuilder()
             // Quita el segmento vacío final de "…/carpeta/" antes de añadir el nombre.

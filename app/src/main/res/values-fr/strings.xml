@@ -143,6 +143,7 @@
     <string name="error_network">Impossible de joindre le serveur. Vérifiez l’adresse et votre connexion.</string>
     <string name="error_not_found">Aucun dossier ni calendrier de tâches trouvé à cette adresse.</string>
     <string name="error_invalid_url">L’adresse du serveur ne semble pas correcte.</string>
+    <string name="error_invalid_folder">Ce nom de dossier n’est pas valide (évitez « . », « .. » et les barres obliques inverses).</string>
     <string name="error_server">Le serveur a renvoyé une erreur (%d).</string>
     <string name="error_unknown">Une erreur s’est produite. Réessayez.</string>
     <string name="smart_input">Saisie intelligente</string>

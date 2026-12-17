@@ -143,6 +143,7 @@
     <string name="error_network">No se puede contactar con el servidor. Revisa la dirección y la conexión.</string>
     <string name="error_not_found">No se encontró la carpeta ni calendarios de tareas en esa dirección.</string>
     <string name="error_invalid_url">La dirección del servidor no parece correcta.</string>
+    <string name="error_invalid_folder">Ese nombre de carpeta no es válido (evita «.», «..» y barras invertidas).</string>
     <string name="error_server">El servidor devolvió un error (%d).</string>
     <string name="error_unknown">Algo ha fallado. Inténtalo de nuevo.</string>
     <string name="smart_input">Entrada inteligente</string>

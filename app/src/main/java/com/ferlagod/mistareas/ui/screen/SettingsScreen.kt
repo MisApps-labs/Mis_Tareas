@@ -464,6 +464,7 @@ fun syncErrorText(error: SyncError, code: Int?): String = when (error) {
     SyncError.NETWORK -> stringResource(R.string.error_network)
     SyncError.NOT_FOUND -> stringResource(R.string.error_not_found)
     SyncError.INVALID_URL -> stringResource(R.string.error_invalid_url)
+    SyncError.INVALID_FOLDER -> stringResource(R.string.error_invalid_folder)
     SyncError.SERVER -> stringResource(R.string.error_server, code ?: 0)
     SyncError.UNKNOWN -> stringResource(R.string.error_unknown)
 }

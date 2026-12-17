@@ -86,4 +86,18 @@ class DavClientTest {
         assertFalse(client.isAllowed("https://cloud.example:444/dav/".toHttpUrl()))
         assertFalse(client.isAllowed("https://cloud.example.evil/dav/".toHttpUrl()))
     }
+
+    @Test
+    fun childUrlRejectsDotSegments() {
+        for (bad in listOf("..", ".", "")) {
+            try {
+                DavClient.childUrl("https://h/dav/files/u/", bad)
+                throw AssertionError("Se esperaba IllegalArgumentException para «$bad»")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        assertEquals("https://h/dav/files/u/Compra.md", DavClient.childUrl("https://h/dav/files/u/", "Compra.md"))
+        // Un "/" dentro del nombre se codifica: nunca crea otro nivel de carpeta.
+        assertEquals("https://h/dav/files/u/a%2Fb.ics", DavClient.childUrl("https://h/dav/files/u/", "a/b.ics"))
+    }
 }
