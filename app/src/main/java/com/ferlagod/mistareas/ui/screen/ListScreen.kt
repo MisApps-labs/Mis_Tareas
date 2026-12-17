@@ -82,6 +82,7 @@ import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.domain.ShopCategorizer
 import com.ferlagod.mistareas.domain.ShopCategory
 import com.ferlagod.mistareas.ui.components.label
+import com.ferlagod.mistareas.ui.components.labelRes
 import com.ferlagod.mistareas.ui.MainViewModel
 import com.ferlagod.mistareas.ui.components.ConfirmDestructiveDialog
 import com.ferlagod.mistareas.ui.components.EmptyState
@@ -336,7 +337,8 @@ fun ListScreen(
                                 onToggleDone = { viewModel.setDone(task.id, it) },
                                 onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
                                 onClick = { openTaskId = task.id },
-                                enabled = !readOnly
+                                enabled = !readOnly,
+                                subtasks = subtaskCounts[task.uid]
                             )
                         }
                     }
@@ -443,7 +445,7 @@ fun ListScreen(
             viewModel = viewModel,
             onSendAsText = {
                 showShare = false
-                shareList(context, list.name, rows.map { it.first })
+                shareList(context, list.name, rows.map { it.first }, sections)
             },
             onDismiss = { showShare = false }
         )
@@ -455,7 +457,7 @@ fun ListScreen(
             title = stringResource(if (sharedBy != null) R.string.leave_list_title else R.string.delete_list_title),
             message = if (sharedBy != null) stringResource(R.string.leave_list_message, list.name, sharedBy)
             else pluralStringResource(R.plurals.delete_list_message, tasks.size, list.name, tasks.size),
-            confirmLabel = stringResource(R.string.delete),
+            confirmLabel = stringResource(if (sharedBy != null) R.string.leave_list else R.string.delete),
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
@@ -594,10 +596,23 @@ private fun ReadOnlyBanner(owner: String, modifier: Modifier = Modifier) {
 }
 
 /** Comparte las tareas pendientes como texto (WhatsApp, Telegram, correo…). */
-private fun shareList(context: android.content.Context, name: String, pending: List<TaskEntity>) {
+private fun shareList(
+    context: android.content.Context,
+    name: String,
+    pending: List<TaskEntity>,
+    sections: List<Pair<ShopCategory, List<TaskEntity>>> = emptyList()
+) {
     val text = buildString {
         append(name).append('\n')
-        pending.forEach { append("☐ ").append(it.title).append('\n') }
+        if (sections.isEmpty()) {
+            pending.forEach { append("☐ ").append(it.title).append('\n') }
+        } else {
+            // Con secciones del súper, en el mismo orden de recorrido que en pantalla.
+            sections.forEach { (category, items) ->
+                append('\n').append(category.emoji).append(' ').append(context.getString(category.labelRes())).append('\n')
+                items.forEach { append("☐ ").append(it.title).append('\n') }
+            }
+        }
     }.trimEnd()
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
