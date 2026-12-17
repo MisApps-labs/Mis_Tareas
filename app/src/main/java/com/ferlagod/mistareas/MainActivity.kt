@@ -81,15 +81,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
 
-        // Con la app abierta se sincroniza cada minuto: si alguien con quien compartes una lista
-        // tacha algo en el súper, lo ves enseguida (con el CTag, si no hay cambios cuesta una petición).
-        // De paso se comprueba si ha cambiado el día (app abierta pasada la medianoche).
+        // Con la app abierta se comprueba cada minuto si ha cambiado el día (pasada la medianoche) y,
+        // con listas compartidas en Nextcloud Tasks, se sincroniza: si alguien tacha algo en el súper,
+        // lo ves enseguida (con el CTag, si no hay cambios cuesta una petición). Sin listas
+        // compartidas basta con cada 10 minutos.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var minute = 0L
                 while (true) {
                     delay(FOREGROUND_SYNC_MS)
-                    viewModel.refreshToday()
-                    viewModel.triggerSync()
+                    viewModel.foregroundTick(++minute)
                 }
             }
         }

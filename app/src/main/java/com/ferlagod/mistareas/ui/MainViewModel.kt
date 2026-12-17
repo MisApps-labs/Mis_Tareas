@@ -155,6 +155,13 @@ class MainViewModel(app: Application, private val savedState: SavedStateHandle) 
 
     fun triggerSync() = sync.requestSync(delayMs = 0)
 
+    /** Cada minuto con la app abierta: cambio de día y, si toca, sincronización. */
+    fun foregroundTick(minute: Long) {
+        refreshToday()
+        val anyShared = lists.value.any { it.sharedBy != null || it.sharedWith != null }
+        if (shouldPollNow(minute, account.value?.mode, anyShared)) triggerSync()
+    }
+
     fun listFlow(id: String): Flow<TaskListEntity?> = repo.observeList(id)
     fun tasksFlow(listId: String): Flow<List<TaskEntity>> = repo.observeTasks(listId)
     fun taskFlow(id: String): Flow<TaskEntity?> = repo.observeTask(id)
@@ -333,6 +340,17 @@ class MainViewModel(app: Application, private val savedState: SavedStateHandle) 
         const val MAX_SHARED_LINES = 500
         private const val KEY_SHARE = "pending_share"
         private const val MAX_SAVED_SHARE_CHARS = 50_000
+
+        /**
+         * Con listas compartidas en Nextcloud Tasks se mira cada minuto (para ver enseguida lo que
+         * tachan otros); en el resto de casos, cada 10 minutos basta (lo propio se sube al editar).
+         */
+        fun shouldPollNow(minute: Long, mode: SyncMode?, anyShared: Boolean): Boolean = when {
+            mode == null -> false
+            mode == SyncMode.CALDAV && anyShared -> true
+            else -> minute % SLOW_POLL_MINUTES == 0L
+        }
+        private const val SLOW_POLL_MINUTES = 10L
 
         fun sharedLines(text: String): List<String> =
             splitLines(text.take(MAX_SHARED_CHARS)).take(MAX_SHARED_LINES)
