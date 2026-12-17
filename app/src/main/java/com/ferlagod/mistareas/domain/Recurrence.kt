@@ -30,6 +30,8 @@ object Recurrence {
         val byMonthDay: Int? = null,
         val count: Int? = null,
         val until: LocalDate? = null,
+        /** Primer día de la semana (WKST); cuenta para "cada N semanas" con días concretos. */
+        val weekStart: DayOfWeek = DayOfWeek.MONDAY,
         /** Partes de la regla tal cual, para reescribirla sin perder nada. */
         val parts: List<Pair<String, String>> = emptyList()
     ) {
@@ -48,6 +50,10 @@ object Recurrence {
 
     fun simple(freq: Freq): String = "FREQ=${freq.name}"
 
+    /** Límites de INTERVAL y del ordinal de BYDAY: más allá la regla no tiene sentido y se ignora. */
+    const val MAX_INTERVAL = 1000
+    private const val MAX_ORDINAL = 5
+
     fun parse(rrule: String?): Rule? {
         if (rrule.isNullOrBlank()) return null
         val parts = rrule.trim().removePrefix("RRULE:").split(';')
@@ -57,15 +63,20 @@ object Recurrence {
         val byDay = map["BYDAY"]?.split(',')?.mapNotNull { token ->
             val t = token.trim().uppercase()
             val day = DAYS[t.takeLast(2)] ?: return@mapNotNull null
-            (t.dropLast(2).toIntOrNull() ?: 0) to day
+            val ordinal = if (t.length > 2) t.dropLast(2).toIntOrNull() ?: return@mapNotNull null else 0
+            if (ordinal !in -MAX_ORDINAL..MAX_ORDINAL) return@mapNotNull null
+            ordinal to day
         }.orEmpty()
+        val interval = map["INTERVAL"]?.let { it.toIntOrNull() ?: return null }?.coerceAtLeast(1) ?: 1
+        if (interval > MAX_INTERVAL) return null
         return Rule(
             freq = freq,
-            interval = map["INTERVAL"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            interval = interval,
             byDay = byDay,
             byMonthDay = map["BYMONTHDAY"]?.split(',')?.singleOrNull()?.toIntOrNull()?.takeIf { it in -31..31 && it != 0 },
             count = map["COUNT"]?.toIntOrNull(),
             until = map["UNTIL"]?.take(8)?.let { runCatching { LocalDate.parse(it, java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull() },
+            weekStart = map["WKST"]?.uppercase()?.let(DAYS::get) ?: DayOfWeek.MONDAY,
             parts = parts
         )
     }
@@ -81,7 +92,8 @@ object Recurrence {
     fun next(rrule: String, due: LocalDate, today: LocalDate): Next? {
         val rule = parse(rrule) ?: return null
         var count = rule.count
-        var date = due
+        // Vencida hace mucho: se salta de golpe hasta cerca de hoy (sin COUNT no hace falta contar).
+        var date = if (count == null) fastForward(rule, due, today) else due
         var guard = 0
         do {
             date = step(rule, date) ?: return null
@@ -94,6 +106,26 @@ object Recurrence {
         return Next(date, if (count != null) withPart(rule, "COUNT", count.toString()) else rrule.trim().removePrefix("RRULE:"))
     }
 
+    /**
+     * Fecha de la serie (mismo "paso" que [due]) lo más cerca posible de [today] pero anterior a ella,
+     * para no iterar miles de veces en una tarea vencida hace años.
+     */
+    private fun fastForward(rule: Rule, due: LocalDate, today: LocalDate): LocalDate {
+        if (!due.isBefore(today)) return due
+        val unit = when (rule.freq) {
+            Freq.DAILY -> ChronoUnit.DAYS
+            Freq.WEEKLY -> ChronoUnit.WEEKS
+            Freq.MONTHLY -> ChronoUnit.MONTHS
+            Freq.YEARLY -> ChronoUnit.YEARS
+        }
+        // Semanas: se cuentan de inicio de semana a inicio de semana para no cambiar la fase de INTERVAL.
+        val from = if (rule.freq == Freq.WEEKLY) due.with(TemporalAdjusters.previousOrSame(rule.weekStart)) else due
+        val between = unit.between(from, today.minusDays(1))
+        val periods = (between / rule.interval) * rule.interval - rule.interval
+        if (periods <= 0) return due
+        return due.plus(periods, unit)
+    }
+
     private fun withPart(rule: Rule, key: String, value: String): String =
         rule.parts.joinToString(";") { (k, v) -> if (k == key) "$k=$value" else "$k=$v" }
 
@@ -104,17 +136,16 @@ object Recurrence {
             val days = rule.byDay.map { it.second }.toSet()
             if (days.isEmpty()) from.plusWeeks(rule.interval.toLong())
             else {
-                // Semanas que cuentan: las que distan un múltiplo de INTERVAL de la semana de [from].
-                val anchor = from.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                generateSequence(from.plusDays(1)) { it.plusDays(1) }.take(7 * rule.interval + 7).firstOrNull { d ->
-                    val weeks = ChronoUnit.WEEKS.between(anchor, d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
-                    d.dayOfWeek in days && weeks % rule.interval == 0L
-                }
+                // Primero los días que quedan en la semana de [from] (según WKST); si no hay, la primera
+                // semana que dista INTERVAL semanas. Sin recorrer día a día.
+                val weekStart = from.with(TemporalAdjusters.previousOrSame(rule.weekStart))
+                (1L..6L).map { from.plusDays(it) }.firstOrNull { it.isBefore(weekStart.plusWeeks(1)) && it.dayOfWeek in days }
+                    ?: weekStart.plusWeeks(rule.interval.toLong()).let { next -> (0L..6L).map { next.plusDays(it) }.first { it.dayOfWeek in days } }
             }
         }
         Freq.MONTHLY -> {
             val ordinal = rule.byDay.firstOrNull { it.first != 0 }
-            (1..48).asSequence().map { from.plusMonths((it * rule.interval).toLong()) }.mapNotNull { month ->
+            (1..48).asSequence().map { from.plusMonths(it.toLong() * rule.interval) }.mapNotNull { month ->
                 when {
                     ordinal != null -> nthWeekday(month, ordinal.first, ordinal.second)
                     rule.byMonthDay != null -> monthDay(month, rule.byMonthDay)
