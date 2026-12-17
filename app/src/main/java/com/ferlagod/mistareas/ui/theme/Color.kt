@@ -4,7 +4,10 @@
 
 package com.ferlagod.mistareas.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.ferlagod.mistareas.data.model.ListColor
 
 // ==========================================
@@ -29,7 +32,7 @@ val BackgroundLight = Color(0xFFF2F2F7)
 val SurfaceLight = Color(0xFFFFFFFF)
 val SurfaceVariantLight = Color(0xFFE5E5EA)
 val TextPrimaryLight = Color(0xFF000000)
-val TextSecondaryLight = Color(0xFF8E8E93)
+val TextSecondaryLight = Color(0xFF636366)    // 6:1 sobre blanco, 5,4:1 sobre el fondo
 val TextTertiaryLight = Color(0xFFC7C7CC)
 val OutlineLight = Color(0xFFD1D1D6)
 
@@ -51,9 +54,24 @@ val OutlineDark = Color(0xFF38383A)
 // ==========================================
 // Acentos semánticos
 // ==========================================
-val AccentGreen = Color(0xFF34C759)
-val AccentRed = Color(0xFFFF3B30)
-val AccentStar = Color(0xFFF2A73B)
+// Los tonos vivos se ven bien sobre fondo oscuro; en claro se oscurecen para llegar al
+// contraste mínimo (4,5:1 el texto, 3:1 los iconos).
+val AccentGreenDark = Color(0xFF34C759)
+val AccentRedDark = Color(0xFFFF3B30)
+val AccentStarDark = Color(0xFFF2A73B)
+val AccentGreenLight = Color(0xFF1E7E34)
+val AccentRedLight = Color(0xFFC92A2A)
+val AccentStarLight = Color(0xFFB26A00)
+
+val AccentGreen: Color
+    @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) AccentGreenDark else AccentGreenLight
+val AccentRed: Color
+    @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) AccentRedDark else AccentRedLight
+val AccentStar: Color
+    @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) AccentStarDark else AccentStarLight
+
+/** Blanco o negro, lo que se lea mejor encima de [color] (iconos sobre el color de una lista). */
+fun contentColorOn(color: Color): Color = if (color.luminance() > 0.45f) Color.Black else Color.White
 
 /** Color de una lista en pantalla. En oscuro se aclara un poco para que no se apague. */
 fun ListColor.toColor(isDark: Boolean): Color {

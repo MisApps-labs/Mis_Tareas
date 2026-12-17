@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.domain.QuickAddParser
 import com.ferlagod.mistareas.ui.theme.AccentStar
+import com.ferlagod.mistareas.ui.theme.contentColorOn
 import java.time.LocalDate
 
 /**
@@ -178,7 +179,7 @@ fun QuickAddBar(
                     FilledIconButton(
                         onClick = { submit() },
                         shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = Color.White),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = contentColorOn(accent)),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(R.string.add), modifier = Modifier.size(18.dp))

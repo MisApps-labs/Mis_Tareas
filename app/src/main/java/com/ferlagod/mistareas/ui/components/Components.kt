@@ -88,6 +88,7 @@ import com.ferlagod.mistareas.data.sync.SyncState
 import com.ferlagod.mistareas.ui.theme.AccentGreen
 import com.ferlagod.mistareas.ui.theme.AccentRed
 import com.ferlagod.mistareas.ui.theme.AccentStar
+import com.ferlagod.mistareas.ui.theme.contentColorOn
 import com.ferlagod.mistareas.ui.theme.isAppInDarkTheme
 import com.ferlagod.mistareas.ui.theme.toColor
 import kotlinx.coroutines.delay
@@ -306,7 +307,7 @@ fun TaskRow(
                 Icon(
                     if (task.important) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (task.important) AccentStar else MaterialTheme.colorScheme.outlineVariant,
+                    tint = if (task.important) AccentStar else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -450,7 +451,7 @@ fun ColorPalette(selected: ListColor, onSelect: (ListColor) -> Unit, modifier: M
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = contentColorOn(color), modifier = Modifier.size(18.dp))
             }
         }
     }

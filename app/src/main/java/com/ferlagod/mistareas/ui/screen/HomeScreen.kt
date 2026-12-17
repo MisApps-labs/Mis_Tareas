@@ -524,7 +524,7 @@ private fun SmartRow(title: String, icon: ImageVector, tint: Color, count: Int, 
             fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -576,7 +576,7 @@ private fun ListRow(
         Text(text = summary.pending.toString(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
             IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_list_options, summary.list.name), tint = MaterialTheme.colorScheme.outlineVariant)
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_list_options, summary.list.name), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                 if (!summary.list.readOnly) {
