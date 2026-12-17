@@ -382,7 +382,7 @@ fun SubtasksCard(
                         .clickable { onOpen(sub) }
                         .padding(end = 14.dp)
                 ) {
-                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp, enabled = enabled)
+                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp, enabled = enabled, label = sub.title)
                     Text(
                         sub.title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -450,7 +450,7 @@ fun TagsCard(tags: List<String>, allTags: List<String>, enabled: Boolean, onSet:
                             selected = true,
                             onClick = { if (enabled) onSet(tags - tag) },
                             label = { Text("#$tag") },
-                            trailingIcon = if (enabled) ({ Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.remove_due), modifier = Modifier.size(16.dp)) }) else null,
+                            trailingIcon = if (enabled) ({ Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_remove_tag, tag), modifier = Modifier.size(16.dp)) }) else null,
                             shape = RoundedCornerShape(10.dp)
                         )
                     }

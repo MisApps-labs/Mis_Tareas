@@ -36,14 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Sync
@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -91,8 +92,8 @@ import com.ferlagod.mistareas.ui.theme.AccentStar
 import com.ferlagod.mistareas.ui.theme.contentColorOn
 import com.ferlagod.mistareas.ui.theme.isAppInDarkTheme
 import com.ferlagod.mistareas.ui.theme.toColor
-import kotlinx.coroutines.delay
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /** Ancho máximo cómodo de lectura en tablets y plegables. */
 val READABLE_MAX_WIDTH = 720.dp
@@ -104,7 +105,9 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 12.dp, bottom = 8.dp, top = 4.dp)
+        modifier = modifier
+            .padding(start = 12.dp, bottom = 8.dp, top = 4.dp)
+            .semantics { heading() }
     )
 }
 
@@ -196,7 +199,16 @@ fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
  * Casilla redonda del color de la lista. Al marcarla se rellena con un pequeño rebote.
  */
 @Composable
-fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true) {
+fun CheckCircle(
+    checked: Boolean,
+    color: Color,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    enabled: Boolean = true,
+    /** Qué se marca (el título de la tarea), para TalkBack. */
+    label: String? = null
+) {
     val fill by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "fill")
     val doneLabel = stringResource(R.string.cd_done)
     val pendingLabel = stringResource(R.string.cd_pending)
@@ -205,7 +217,10 @@ fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: 
             .size(48.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
-            .semantics { stateDescription = if (checked) doneLabel else pendingLabel },
+            .semantics {
+                stateDescription = if (checked) doneLabel else pendingLabel
+                if (label != null) contentDescription = label
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -285,7 +300,7 @@ fun TaskRow(
             .padding(start = 4.dp + 28.dp * indent.coerceAtMost(3), end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CheckCircle(checked = done, color = accent, onToggle = { if (enabled) optimisticDone = !optimisticDone })
+        CheckCircle(checked = done, color = accent, onToggle = { if (enabled) optimisticDone = !optimisticDone }, label = task.title)
         Column(
             modifier = Modifier
                 .weight(1f)

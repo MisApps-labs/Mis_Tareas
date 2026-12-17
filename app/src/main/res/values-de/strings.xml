@@ -184,6 +184,9 @@
     <string name="cd_clear_search">Suche löschen</string>
     <string name="cd_done">Erledigt</string>
     <string name="cd_pending">Offen</string>
+    <string name="cd_remove_tag">Tag #%1$s entfernen</string>
+    <string name="cd_expanded">Ausgeklappt</string>
+    <string name="cd_collapsed">Eingeklappt</string>
     <string name="cd_mark_important">Als wichtig markieren</string>
     <string name="cd_unmark_important">Nicht mehr wichtig</string>
     <string name="cd_ignore_suggestion">Vorschlag ignorieren</string>

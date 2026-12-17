@@ -192,6 +192,9 @@
     <string name="cd_clear_search">Borrar búsqueda</string>
     <string name="cd_done">Hecha</string>
     <string name="cd_pending">Pendiente</string>
+    <string name="cd_remove_tag">Quitar la etiqueta #%1$s</string>
+    <string name="cd_expanded">Desplegado</string>
+    <string name="cd_collapsed">Plegado</string>
     <string name="cd_mark_important">Marcar como importante</string>
     <string name="cd_unmark_important">Quitar de importantes</string>
     <string name="cd_ignore_suggestion">Ignorar sugerencia</string>

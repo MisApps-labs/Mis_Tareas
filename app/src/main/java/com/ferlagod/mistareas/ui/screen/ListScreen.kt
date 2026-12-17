@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -71,6 +71,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,8 +85,6 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.domain.ShopCategorizer
 import com.ferlagod.mistareas.domain.ShopCategory
-import com.ferlagod.mistareas.ui.components.label
-import com.ferlagod.mistareas.ui.components.labelRes
 import com.ferlagod.mistareas.ui.MainViewModel
 import com.ferlagod.mistareas.ui.components.ConfirmDestructiveDialog
 import com.ferlagod.mistareas.ui.components.EmptyState
@@ -93,6 +94,8 @@ import com.ferlagod.mistareas.ui.components.QuickAddBar
 import com.ferlagod.mistareas.ui.components.READABLE_MAX_WIDTH
 import com.ferlagod.mistareas.ui.components.TaskRow
 import com.ferlagod.mistareas.ui.components.groupShape
+import com.ferlagod.mistareas.ui.components.label
+import com.ferlagod.mistareas.ui.components.labelRes
 import com.ferlagod.mistareas.ui.components.listIconFor
 import com.ferlagod.mistareas.ui.components.rememberReorderState
 import com.ferlagod.mistareas.ui.components.reorderable
@@ -557,6 +560,7 @@ private fun ListMenu(
 @Composable
 private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, onClear: (() -> Unit)?, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (expanded) 0f else -90f, label = "chevron")
+    val state = stringResource(if (expanded) R.string.cd_expanded else R.string.cd_collapsed)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -564,6 +568,7 @@ private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit,
             .padding(top = 20.dp, bottom = 4.dp)
             .heightIn(min = 48.dp)
             .clickable(onClick = onToggle)
+            .semantics { stateDescription = state }
     ) {
         Icon(
             Icons.Rounded.ExpandMore,
@@ -597,6 +602,7 @@ private fun SectionHeader(category: ShopCategory, count: Int, modifier: Modifier
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 8.dp, end = 12.dp, top = 16.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) { heading() }
     ) {
         Text(category.emoji, style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.width(8.dp))

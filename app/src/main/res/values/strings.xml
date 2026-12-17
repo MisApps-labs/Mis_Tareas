@@ -186,6 +186,9 @@
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_done">Done</string>
     <string name="cd_pending">Pending</string>
+    <string name="cd_remove_tag">Remove tag #%1$s</string>
+    <string name="cd_expanded">Expanded</string>
+    <string name="cd_collapsed">Collapsed</string>
     <string name="cd_mark_important">Mark as important</string>
     <string name="cd_unmark_important">Unmark as important</string>
     <string name="cd_ignore_suggestion">Ignore suggestion</string>

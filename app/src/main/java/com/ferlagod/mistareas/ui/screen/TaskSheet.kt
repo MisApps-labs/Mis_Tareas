@@ -4,12 +4,11 @@
 
 package com.ferlagod.mistareas.ui.screen
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -50,28 +49,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.onEach
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.local.TaskEntity
 import com.ferlagod.mistareas.data.local.TaskListEntity
@@ -93,6 +91,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 
 /** Acciones del detalle de una tarea. */
 class TaskSheetActions(
@@ -234,7 +236,7 @@ fun TaskSheet(
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(end = 14.dp, top = 4.dp, bottom = 4.dp)) {
-                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp, enabled = !listReadOnly)
+                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp, enabled = !listReadOnly, label = task.title)
                         BasicTextField(
                             value = title,
                             readOnly = listReadOnly,
@@ -380,10 +382,12 @@ fun TaskSheet(
             LockedIf(listReadOnly) { Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
-                onClick = { actions.onSetImportant(task.id, !task.important) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                // Toda la fila es un único interruptor (un solo foco en TalkBack).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier
+                    .toggleable(value = task.important, role = Role.Switch, onValueChange = { actions.onSetImportant(task.id, it) })
+                    .padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Icon(
                         if (task.important) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = null,
@@ -392,7 +396,7 @@ fun TaskSheet(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(stringResource(R.string.important), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = task.important, onCheckedChange = { actions.onSetImportant(task.id, it) })
+                    Switch(checked = task.important, onCheckedChange = null)
                 }
             } }
 
