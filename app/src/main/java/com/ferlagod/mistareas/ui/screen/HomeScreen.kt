@@ -321,7 +321,7 @@ fun HomeScreen(
             title = stringResource(if (sharedBy != null) R.string.leave_list_title else R.string.delete_list_title),
             message = if (sharedBy != null) stringResource(R.string.leave_list_message, summary.list.name, sharedBy)
             else pluralStringResource(R.plurals.delete_list_message, summary.total, summary.list.name, summary.total),
-            confirmLabel = stringResource(R.string.delete),
+            confirmLabel = stringResource(if (sharedBy != null) R.string.leave_list else R.string.delete),
             onDismiss = { listToDelete = null },
             onConfirm = {
                 viewModel.deleteList(summary.list.id)
