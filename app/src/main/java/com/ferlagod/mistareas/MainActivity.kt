@@ -160,6 +160,7 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val pendingOpenTask by viewModel.pendingOpenTask.collectAsStateWithLifecycle()
     val pendingOpenToday by viewModel.pendingOpenToday.collectAsStateWithLifecycle()
+    val pendingNewTask by viewModel.pendingNewTask.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     fun openNotificationSettings() {
@@ -190,6 +191,11 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
             popUpTo(Routes.HOME)
             launchSingleTop = true
         }
+    }
+
+    // Acceso directo "Nueva tarea": la hoja vive en Inicio, así que se vuelve allí desde cualquier pantalla.
+    LaunchedEffect(pendingNewTask) {
+        if (pendingNewTask) navController.popBackStack(Routes.HOME, inclusive = false)
     }
 
     LaunchedEffect(pendingOpenTask) {
