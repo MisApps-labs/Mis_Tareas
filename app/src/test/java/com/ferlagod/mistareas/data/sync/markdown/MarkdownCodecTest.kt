@@ -130,4 +130,14 @@ class MarkdownCodecTest {
         assertEquals(LocalDate.of(2026, 11, 10), task.due)
         assertEquals("# L\n\n- [ ] Dentista 📅 2026-11-10 ⏰ 2026-11-10 09:30 🆔 d1\n", MarkdownCodec.write("L", ListColor.DEFAULT, doc.tasks))
     }
+
+    @Test
+    fun longTagLikeTokensAreParsedInLinearTime() {
+        val start = System.nanoTime()
+        MarkdownCodec.parse("- [ ] #" + "1".repeat(30_000) + "!")
+        MarkdownCodec.parse("- [ ] Tarea #" + "a".repeat(30_000) + "!")
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("tardó $ms ms", ms < 500)
+        assertEquals(listOf("casa", "x1"), MarkdownCodec.parse("- [ ] Leche #casa #x1 #123").tasks.single().tags)
+    }
 }

@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import java.io.IOException
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
@@ -33,6 +34,21 @@ class DavInvalidSyncTokenException(code: Int) : DavException(code, "Invalid sync
 
 /** El servidor apuntó a otro origen (esquema, host o puerto): nunca se le envían las credenciales. */
 class CrossOriginException(url: String) : DavException(0, "Cross-origin URL rejected: $url")
+
+/** La respuesta supera el tamaño máximo admitido (evita quedarse sin memoria). */
+class ResponseTooLargeException : DavException(413, "Response too large")
+
+/**
+ * Lee el cuerpo como texto sin pasar de [maxBytes]: un fichero o una respuesta enorme (por error o
+ * a propósito) no debe agotar la memoria de la app.
+ */
+fun ResponseBody?.readLimited(maxBytes: Long = DavClient.MAX_RESPONSE_BYTES): String {
+    if (this == null) return ""
+    if (contentLength() > maxBytes) throw ResponseTooLargeException()
+    val source = source()
+    if (source.request(maxBytes + 1)) throw ResponseTooLargeException()
+    return source.buffer.readString(contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
+}
 
 /** Resultado de un GET: contenido y ETag. */
 class DavFile(val body: String, val etag: String?)
@@ -61,6 +77,9 @@ class DavClient(
 
     companion object {
         private const val USER_AGENT = "MisTareas-Android"
+        /** Tamaño máximo de una respuesta (16 MiB: decenas de miles de tareas). */
+        const val MAX_RESPONSE_BYTES = 16L * 1024 * 1024
+        private const val PROBE_MAX_BYTES = 64L * 1024
         private val XML = "application/xml; charset=utf-8".toMediaType()
         private val ICS = "text/calendar; charset=utf-8".toMediaType()
         private val MARKDOWN = "text/markdown; charset=utf-8".toMediaType()
@@ -153,14 +172,14 @@ class DavClient(
             when {
                 r.code == 404 -> null
                 !r.isSuccessful -> throw DavException(r.code, "PROPFIND $url → ${r.code}")
-                else -> DavXml.parseMultistatus(r.body?.string().orEmpty())
+                else -> DavXml.parseMultistatus(r.body.readLimited())
             }
         }
 
     suspend fun report(url: String, depth: Int, body: String): List<DavResponse> =
         call(request(url).method("REPORT", body.toRequestBody(XML)).header("Depth", depth.toString())) { r ->
             if (!r.isSuccessful) throw DavException(r.code, "REPORT $url → ${r.code}")
-            DavXml.parseMultistatus(r.body?.string().orEmpty())
+            DavXml.parseMultistatus(r.body.readLimited())
         }
 
     /**
@@ -180,7 +199,7 @@ class DavClient(
             when {
                 token != null && r.code in setOf(403, 409, 412) -> throw DavInvalidSyncTokenException(r.code)
                 !r.isSuccessful -> throw DavException(r.code, "REPORT sync-collection $url → ${r.code}")
-                else -> DavXml.parseMultistatusWithToken(r.body?.string().orEmpty())
+                else -> DavXml.parseMultistatusWithToken(r.body.readLimited())
             }
         }
     }
@@ -190,7 +209,7 @@ class DavClient(
         when {
             r.code == 404 -> null
             !r.isSuccessful -> throw DavException(r.code, "GET $url → ${r.code}")
-            else -> DavFile(r.body?.string().orEmpty(), normalizeEtag(r.header("OC-ETag") ?: r.header("ETag")))
+            else -> DavFile(r.body.readLimited(), normalizeEtag(r.header("OC-ETag") ?: r.header("ETag")))
         }
     }
 
@@ -198,7 +217,7 @@ class DavClient(
     suspend fun probe(url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             shared.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()).execute().use { r ->
-                if (r.isSuccessful) r.body?.string() else null
+                if (r.isSuccessful) r.body.readLimited(PROBE_MAX_BYTES) else null
             }
         }.getOrNull()
     }
@@ -285,7 +304,7 @@ class DavClient(
     /** GET con la cabecera de la API OCS de Nextcloud (búsqueda de usuarios para compartir). */
     suspend fun ocsGet(url: String): String = call(request(url).get().header("OCS-APIRequest", "true").header("Accept", "application/json")) { r ->
         if (!r.isSuccessful) throw DavException(r.code, "OCS $url → ${r.code}")
-        r.body?.string().orEmpty()
+        r.body.readLimited()
     }
 
     /** Cambia nombre y color de un calendario. */

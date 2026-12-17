@@ -128,4 +128,25 @@ class DavClientTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun oversizedResponsesAreRejected() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(ByteArray(64 * 1024) { 'a'.code.toByte() })))
+        server.start()
+        try {
+            val body = server.url("/x.md").toString()
+            val client = OkHttpClient()
+            client.newCall(Request.Builder().url(body).build()).execute().use { r ->
+                try {
+                    r.body.readLimited(maxBytes = 1024)
+                    throw AssertionError("Se esperaba ResponseTooLargeException")
+                } catch (_: ResponseTooLargeException) {
+                }
+            }
+        } finally {
+            server.shutdown()
+        }
+        assertEquals("hola", "hola".toResponseBody().readLimited(maxBytes = 4))
+    }
 }

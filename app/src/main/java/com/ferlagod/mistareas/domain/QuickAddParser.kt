@@ -86,7 +86,8 @@ object QuickAddParser {
     // Sin "." como separador: "15.11" es una fecha (formato alemán), no una hora.
     private val TIME_TOKEN = Regex("""^(\d{1,2})(?:([:h])(\d{2})?)?(am|pm|h|uhr)?$""")
 
-    private val TAG = Regex("""^#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)$""")
+    // Lookahead (al menos un carácter que no sea dígito) en vez de dos cuantificadores solapados: tiempo lineal.
+    private val TAG = Regex("""^#(?=[\p{L}\p{N}_/-]*[\p{L}_/-])([\p{L}\p{N}_/-]+)$""")
 
     private val DAILY = setOf("cada dia", "todos los dias", "diario", "diariamente", "a diario", "every day", "daily", "everyday",
         "chaque jour", "tous les jours", "quotidien", "taglich", "jeden tag", "ogni giorno", "tutti i giorni", "giornaliero")

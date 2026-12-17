@@ -83,7 +83,8 @@ object MarkdownCodec {
     private val REMINDER = Regex("""\s*⏰$VS\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}:\d{2}))?""")
     private val RECURRENCE = Regex("""\s*🔁$VS\s*(every\b[^📅⏰✅🆔⏫🔼🔽⏬🔺➕⏳🛫]*)""", RegexOption.IGNORE_CASE)
     /** `#etiqueta` de Obsidian: no puede ser solo números ("#2" no es etiqueta). */
-    private val TAG = Regex("""(?<=^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)""")
+    // Lookahead (al menos un carácter que no sea dígito) en vez de dos cuantificadores solapados: tiempo lineal.
+    private val TAG = Regex("""(?<=^|\s)#(?=[\p{L}\p{N}_/-]*[\p{L}_/-])([\p{L}\p{N}_/-]+)""")
     private val PRIORITY = Regex("""\s*(🔺|⏫|🔼|🔽|⏬)$VS""")
     private const val NOTE_INDENT = "    "
     private val REMINDER_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
