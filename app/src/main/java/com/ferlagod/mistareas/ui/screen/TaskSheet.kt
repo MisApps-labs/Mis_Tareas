@@ -59,7 +59,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,8 +133,31 @@ fun MainViewModel.taskSheetActions() = TaskSheetActions(
 )
 
 /**
- * Detalle de una tarea. El título y las notas se guardan al cerrar la hoja; el resto
- * (fecha, importante, lista) se aplica al momento.
+ * Detalle de la tarea [taskId], observada por su id: aunque deje de cumplir el filtro de la
+ * pantalla que la abrió (deja de ser importante, cambia de fecha…), la hoja sigue abierta.
+ * Se cierra sola si la tarea se borra.
+ */
+@Composable
+fun TaskSheetFor(
+    taskId: String,
+    lists: List<TaskListEntity>,
+    today: LocalDate,
+    actions: TaskSheetActions,
+    onDismiss: () -> Unit
+) {
+    var loaded by remember(taskId) { mutableStateOf(false) }
+    val task by remember(taskId) { actions.observeTask(taskId).onEach { loaded = true } }.collectAsStateWithLifecycle(null)
+    val current = task?.takeIf { !it.deleted }
+    if (current != null) {
+        TaskSheet(task = current, lists = lists, today = today, actions = actions, onDismiss = onDismiss)
+    } else if (loaded) {
+        LaunchedEffect(taskId) { onDismiss() }
+    }
+}
+
+/**
+ * Detalle de una tarea. El título y las notas se guardan mientras se escribe (con una pequeña
+ * espera) y al cerrar la hoja; el resto (fecha, importante, lista) se aplica al momento.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +173,18 @@ fun TaskSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var notes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
+    // Último título y notas que llegaron de la base de datos: si el usuario no ha tocado el campo
+    // desde entonces, un cambio que llegue de fuera (sincronización) se muestra en vez de pisarlo.
+    var baseTitle by rememberSaveable(task.id) { mutableStateOf(task.title) }
+    var baseNotes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
+    LaunchedEffect(task.id, task.title) {
+        if (title.trim() == baseTitle.trim()) title = task.title
+        baseTitle = task.title
+    }
+    LaunchedEffect(task.id, task.notes) {
+        if (notes.trimEnd() == baseNotes.trimEnd()) notes = task.notes
+        baseNotes = task.notes
+    }
     var showDatePicker by remember { mutableStateOf(false) }
     val isDark = isAppInDarkTheme()
     val accent = ListColor.fromKey(lists.firstOrNull { it.id == task.listId }?.color).toColor(isDark)
@@ -160,11 +198,21 @@ fun TaskSheet(
 
     val latestTitle by rememberUpdatedState(title)
     val latestNotes by rememberUpdatedState(notes)
-    fun saveAndClose() {
-        if (latestTitle.isNotBlank() && (latestTitle != task.title || latestNotes != task.notes)) {
-            actions.onSaveText(task.id, latestTitle.trim(), latestNotes.trimEnd())
+    val latestTask by rememberUpdatedState(task)
+    fun saveText() {
+        val t = latestTitle.trim()
+        val n = latestNotes.trimEnd()
+        if (t.isNotBlank() && (t != latestTask.title || n != latestTask.notes)) {
+            actions.onSaveText(latestTask.id, t, n)
         }
+    }
+    fun saveAndClose() {
+        saveText()
         onDismiss()
+    }
+    LaunchedEffect(task.id, title, notes) {
+        delay(600)
+        if (!listReadOnly) saveText()
     }
 
     ModalBottomSheet(

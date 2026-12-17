@@ -342,12 +342,7 @@ fun HomeScreen(
     }
 
     openTaskId?.let { id ->
-        val task = searchResults.firstOrNull { it.task.id == id }?.task
-        if (task == null) {
-            LaunchedEffect(id) { openTaskId = null }
-        } else {
-            TaskSheet(task = task, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
-        }
+        TaskSheetFor(taskId = id, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
     }
 }
 
