@@ -36,6 +36,21 @@ data class SyncAccount(
     val password: String,
     val folder: String,
     val endpoint: String
+) {
+    /** Sin la contraseña: así no aparece nunca en trazas ni registros. */
+    override fun toString(): String =
+        "SyncAccount(mode=$mode, serverUrl=$serverUrl, username=$username, password=***, folder=$folder, endpoint=$endpoint)"
+
+    /** Lo que necesita ver la interfaz (sin credenciales). */
+    fun summary() = SyncAccountSummary(mode, serverUrl, username, folder)
+}
+
+/** Datos de la cuenta que se muestran en pantalla; nunca incluye la contraseña. */
+data class SyncAccountSummary(
+    val mode: SyncMode,
+    val serverUrl: String,
+    val username: String,
+    val folder: String
 )
 
 /**

@@ -4,10 +4,14 @@
 
 package com.ferlagod.mistareas.ui.screen
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.view.WindowManager
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Alarm
@@ -91,6 +95,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,7 +122,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mistareas.BuildConfig
 import com.ferlagod.mistareas.R
-import com.ferlagod.mistareas.data.pref.SyncAccount
+import com.ferlagod.mistareas.data.pref.SyncAccountSummary
 import com.ferlagod.mistareas.data.pref.SyncMode
 import com.ferlagod.mistareas.data.pref.SyncPreferences
 import com.ferlagod.mistareas.data.pref.ThemeMode
@@ -294,7 +299,7 @@ fun SettingsScreen(
 
 @Composable
 private fun ConnectedAccount(
-    account: SyncAccount,
+    account: SyncAccountSummary,
     syncState: SyncState,
     lastSync: Long?,
     onSyncNow: () -> Unit,
@@ -374,9 +379,12 @@ private fun ConnectForm(
     var mode by rememberSaveable { mutableStateOf(SyncMode.CALDAV) }
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // La contraseña no va al estado guardado (Bundle de onSaveInstanceState): solo vive en memoria.
+    var password by remember { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf(SyncPreferences.DEFAULT_FOLDER) }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    // Con la contraseña a la vista, la pantalla no sale en capturas ni en la vista de apps recientes.
+    SecureWindowEffect(enabled = passwordVisible && password.isNotEmpty())
     var error by remember { mutableStateOf<SyncError?>(null) }
     var errorCode by remember { mutableStateOf<Int?>(null) }
 
@@ -455,6 +463,19 @@ private fun ConnectForm(
                 Text(stringResource(R.string.connect), fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+/** Activa FLAG_SECURE en la ventana mientras [enabled] sea true. */
+@Composable
+private fun SecureWindowEffect(enabled: Boolean) {
+    val context = LocalContext.current
+    DisposableEffect(context, enabled) {
+        var c: Context? = context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        val window = (c as? Activity)?.window
+        if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }
 

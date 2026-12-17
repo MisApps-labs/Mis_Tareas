@@ -16,6 +16,7 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.local.TaskWithList
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.data.pref.AppSettings
+import com.ferlagod.mistareas.data.pref.SyncAccountSummary
 import com.ferlagod.mistareas.data.pref.SyncMode
 import com.ferlagod.mistareas.data.pref.ThemeMode
 import com.ferlagod.mistareas.data.remote.DavException
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -74,7 +76,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = appSettings.state
     val syncState = sync.state
-    val account = sync.account
+    /** Cuenta conectada, sin la contraseña (la interfaz no la necesita). */
+    val account: StateFlow<SyncAccountSummary?> = sync.account
+        .map { it?.summary() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, sync.account.value?.summary())
     val lastSync = sync.lastSync
 
     private val _today = MutableStateFlow(LocalDate.now())
