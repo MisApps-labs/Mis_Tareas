@@ -38,6 +38,7 @@ keystore.properties
 /app/release/
 /app/debug/
 output-metadata.json
+/auditoria_capturas/
 
 # --- Logs y temporales ---
 *.log
@@ -47,3 +48,4 @@ output-metadata.json
 # --- Recurso de diseño original (la copia del repositorio está en docs/logo.png) ---
 /Mis Tareas Logo.png
 /Logo circular.png
+AUDITORIA_MIS_TAREAS.md
