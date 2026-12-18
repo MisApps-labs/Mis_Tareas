@@ -81,6 +81,10 @@ android {
         // Esquemas exportados de Room, para probar las migraciones con datos.
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
+    lint {
+        // Un error de lint para la compilación (los avisos se revisan en el informe).
+        abortOnError = true
+    }
     dependenciesInfo {
         // Sin bloque de dependencias cifrado por Google (requisito para F-Droid / builds reproducibles).
         includeInApk = false

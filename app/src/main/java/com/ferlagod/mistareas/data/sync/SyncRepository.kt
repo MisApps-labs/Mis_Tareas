@@ -4,6 +4,7 @@
 
 package com.ferlagod.mistareas.data.sync
 
+import android.app.Application
 import android.content.Context
 import com.ferlagod.mistareas.util.SafeLog
 import androidx.room.withTransaction
@@ -67,7 +68,7 @@ interface SyncTrigger {
  * Punto único de sincronización: una sola a la vez (mutex), con estado observable,
  * agrupando los cambios rápidos (al tachar varias tareas seguidas se sincroniza una vez).
  */
-class SyncRepository private constructor(private val context: Context) : SyncTrigger {
+class SyncRepository private constructor(private val context: Application) : SyncTrigger {
 
     private val db = AppDatabase.getInstance(context)
     private val prefs = SyncPreferences.getInstance(context)
@@ -212,7 +213,7 @@ class SyncRepository private constructor(private val context: Context) : SyncTri
 
         fun getInstance(context: Context): SyncRepository =
             INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SyncRepository(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: SyncRepository(context.applicationContext as Application).also { INSTANCE = it }
             }
     }
 }
