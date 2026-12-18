@@ -16,9 +16,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +51,11 @@ fun GroupedSwipeRow(
     content: @Composable () -> Unit
 ) {
     val currentOnDelete = rememberUpdatedState(onDelete)
-    val state = rememberSwipeToDismissBoxState()
+    // Estado no guardable a propósito: con rememberSaveable, la lista conserva el estado
+    // «descartada» de la fila borrada y, al deshacer, la tarea restaurada volvería deslizada
+    // y SwipeToDismissBox la borraría otra vez al instante.
+    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
     SwipeToDismissBox(
         state = state,
         enableDismissFromStartToEnd = false,
