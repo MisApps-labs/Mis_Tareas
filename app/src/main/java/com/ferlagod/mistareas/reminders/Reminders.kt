@@ -46,6 +46,8 @@ object Reminders {
     private const val PREFS = "mistareas_reminders"
     private const val KEY_SCHEDULED = "scheduled_ids"
     private const val KEY_FIRED = "fired"
+    /** Protege la lectura-modificación-escritura de [KEY_SCHEDULED] y [KEY_FIRED] (alarmas y receptor). */
+    private val prefsLock = Any()
     private const val DIGEST_NOTIFICATION_ID = 0x4d54
     /** Al encender el móvil se recuperan los avisos perdidos de las últimas horas. */
     private const val MISSED_WINDOW_MS = 24 * 60 * 60 * 1000L
@@ -82,7 +84,10 @@ object Reminders {
         if (!notifyAtDue) return null
         val day = task.dueDay ?: return null
         val minutes = task.dueMinutes ?: return null
-        return LocalDate.ofEpochDay(day).atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+        // Hora de reloj local (no "N minutos desde medianoche"): así el día del cambio de hora
+        // una tarea de las 9:00 avisa a las 9:00 y no a las 8:00 o las 10:00.
+        val m = minutes.coerceIn(0, 24 * 60 - 1)
+        return LocalDate.ofEpochDay(day).atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()
     }
 
     fun triggerAt(context: Context, task: TaskEntity): Long? =
@@ -118,17 +123,24 @@ object Reminders {
         val notifyAtDue = AppSettings.getInstance(context).state.value.notifyAtDue
         val upcoming = tasks.mapNotNull { task -> triggerAt(task, notifyAtDue)?.takeIf { it > now }?.let { task to it } }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        synchronized(prefsLock) {
         val previous = prefs.getStringSet(KEY_SCHEDULED, emptySet()).orEmpty()
         val ids = upcoming.mapTo(HashSet()) { it.first.id }
 
         (previous - ids).forEach { alarms.cancel(fireIntent(context, it)) }
         upcoming.forEach { (task, at) -> setAlarm(context, at, fireIntent(context, task.id, at)) }
+        // Avisos en pantalla que ya no corresponden (tarea completada, borrada o con otra hora, desde
+        // la app o por sincronización): se quitan, para que un "Hecha" antiguo no la vuelva a avanzar.
+        val firedBefore = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty()
+        val current = tasks.associate { it.id to triggerAt(it, notifyAtDue) }
+        val stale = staleFired(firedBefore, current)
+        stale.forEach { dismiss(context, it.substringBefore('@')) }
         // Solo se recuerdan los avisos ya mostrados de tareas que siguen pendientes.
-        val alive = tasks.mapTo(HashSet()) { it.id }
-        val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().filterTo(HashSet()) { it.substringBefore('@') in alive }
-        prefs.edit {
+        val fired = (firedBefore - stale).filterTo(HashSet()) { it.substringBefore('@') in current }
+        prefs.edit(commit = true) {
             putStringSet(KEY_SCHEDULED, ids)
             putStringSet(KEY_FIRED, fired)
+        }
         }
     }
 
@@ -156,15 +168,30 @@ object Reminders {
 
     private fun firedKey(taskId: String, at: Long) = "$taskId@${at / 60_000}"
 
+    /**
+     * Claves de avisos mostrados ("id@minuto") cuya tarea ya no está pendiente o ya no avisa a esa
+     * hora. [current] son las tareas pendientes con su hora de aviso.
+     */
+    fun staleFired(fired: Set<String>, current: Map<String, Long?>): Set<String> = fired.filterTo(HashSet()) { key ->
+        val at = current[key.substringBefore('@')]
+        at == null || firedKey(key.substringBefore('@'), at) != key
+    }
+
+    /** ¿Sigue vigente el aviso de [task] que se mostró para [at]? */
+    fun isCurrent(context: Context, task: TaskEntity, at: Long): Boolean =
+        triggerAt(context, task)?.let { Math.abs(it - at) < 60_000 } == true
+
     fun wasShown(context: Context, taskId: String, at: Long): Boolean =
         firedKey(taskId, at) in context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_FIRED, emptySet()).orEmpty()
 
     private fun markShown(context: Context, taskId: String, at: Long) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().toMutableSet()
-        fired.removeAll { it.substringBefore('@') == taskId }
-        fired += firedKey(taskId, at)
-        prefs.edit { putStringSet(KEY_FIRED, fired) }
+        synchronized(prefsLock) {
+            val fired = prefs.getStringSet(KEY_FIRED, emptySet()).orEmpty().toMutableSet()
+            fired.removeAll { it.substringBefore('@') == taskId }
+            fired += firedKey(taskId, at)
+            prefs.edit(commit = true) { putStringSet(KEY_FIRED, fired) }
+        }
     }
 
     fun notificationId(taskId: String) = taskId.hashCode()
@@ -187,7 +214,8 @@ object Reminders {
             Intent(context, ReminderReceiver::class.java)
                 .setAction(action)
                 .setData("mistareas://$action/${task.id}".toUri())
-                .putExtra(ReminderReceiver.EXTRA_TASK_ID, task.id),
+                .putExtra(ReminderReceiver.EXTRA_TASK_ID, task.id)
+                .putExtra(ReminderReceiver.EXTRA_AT, at),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 

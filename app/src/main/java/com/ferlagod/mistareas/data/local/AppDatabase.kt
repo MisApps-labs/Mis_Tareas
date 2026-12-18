@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [TaskListEntity::class, TaskEntity::class, CategoryOverride::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // v2: recordatorios y secciones del súper aprendidas.
@@ -22,7 +22,9 @@ import androidx.room.RoomDatabase
         // v4: tareas que se repiten (RRULE).
         AutoMigration(from = 3, to = 4),
         // v5: subtareas, etiquetas y token de sync-collection.
-        AutoMigration(from = 4, to = 5)
+        AutoMigration(from = 4, to = 5),
+        // v6: índices para subtareas, importantes y avisos.
+        AutoMigration(from = 5, to = 6)
     ]
 )
 abstract class AppDatabase : RoomDatabase() {

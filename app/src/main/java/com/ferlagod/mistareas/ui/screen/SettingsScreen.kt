@@ -4,26 +4,17 @@
 
 package com.ferlagod.mistareas.ui.screen
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import com.ferlagod.mistareas.reminders.Reminders
-import com.ferlagod.mistareas.ui.theme.AccentGreen
+import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +41,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Contrast
@@ -59,10 +53,13 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,7 +88,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,10 +101,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -114,23 +117,25 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mistareas.BuildConfig
 import com.ferlagod.mistareas.R
-import com.ferlagod.mistareas.data.pref.SyncAccount
+import com.ferlagod.mistareas.data.pref.SyncAccountSummary
 import com.ferlagod.mistareas.data.pref.SyncMode
 import com.ferlagod.mistareas.data.pref.SyncPreferences
 import com.ferlagod.mistareas.data.pref.ThemeMode
 import com.ferlagod.mistareas.data.sync.SyncError
 import com.ferlagod.mistareas.data.sync.SyncState
+import com.ferlagod.mistareas.reminders.Reminders
 import com.ferlagod.mistareas.ui.MainViewModel
 import com.ferlagod.mistareas.ui.components.ConfirmDestructiveDialog
 import com.ferlagod.mistareas.ui.components.READABLE_MAX_WIDTH
+import com.ferlagod.mistareas.ui.theme.AccentGreen
 import com.ferlagod.mistareas.ui.theme.AccentRed
 import com.ferlagod.mistareas.util.AppLanguage
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,7 +214,7 @@ fun SettingsScreen(
                 )
                 Divider()
                 DefaultListRow(
-                    lists = lists.map { it.id to it.name },
+                    lists = lists.filter { !it.readOnly }.map { it.id to it.name },
                     selectedId = viewModel.defaultListId(),
                     onSelect = viewModel::setDefaultList
                 )
@@ -294,7 +299,7 @@ fun SettingsScreen(
 
 @Composable
 private fun ConnectedAccount(
-    account: SyncAccount,
+    account: SyncAccountSummary,
     syncState: SyncState,
     lastSync: Long?,
     onSyncNow: () -> Unit,
@@ -374,9 +379,12 @@ private fun ConnectForm(
     var mode by rememberSaveable { mutableStateOf(SyncMode.CALDAV) }
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // La contraseña no va al estado guardado (Bundle de onSaveInstanceState): solo vive en memoria.
+    var password by remember { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf(SyncPreferences.DEFAULT_FOLDER) }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    // Con la contraseña a la vista, la pantalla no sale en capturas ni en la vista de apps recientes.
+    SecureWindowEffect(enabled = passwordVisible && password.isNotEmpty())
     var error by remember { mutableStateOf<SyncError?>(null) }
     var errorCode by remember { mutableStateOf<Int?>(null) }
 
@@ -397,7 +405,7 @@ private fun ConnectForm(
                     onClick = { mode = m; error = null },
                     shape = SegmentedButtonDefaults.itemShape(index, 2)
                 ) {
-                    Text(stringResource(if (m == SyncMode.CALDAV) R.string.mode_caldav_short else R.string.mode_webdav_short), maxLines = 1)
+                    Text(stringResource(if (m == SyncMode.CALDAV) R.string.mode_caldav_short else R.string.mode_webdav_short), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -458,19 +466,38 @@ private fun ConnectForm(
     }
 }
 
+/** Activa FLAG_SECURE en la ventana mientras [enabled] sea true. */
+@Composable
+private fun SecureWindowEffect(enabled: Boolean) {
+    val context = LocalContext.current
+    DisposableEffect(context, enabled) {
+        var c: Context? = context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        val window = (c as? Activity)?.window
+        if (enabled) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
 @Composable
 fun syncErrorText(error: SyncError, code: Int?): String = when (error) {
     SyncError.AUTH -> stringResource(R.string.error_auth)
     SyncError.NETWORK -> stringResource(R.string.error_network)
     SyncError.NOT_FOUND -> stringResource(R.string.error_not_found)
     SyncError.INVALID_URL -> stringResource(R.string.error_invalid_url)
+    SyncError.INVALID_FOLDER -> stringResource(R.string.error_invalid_folder)
+    SyncError.HTTPS_REQUIRED -> stringResource(R.string.error_https_required)
     SyncError.SERVER -> stringResource(R.string.error_server, code ?: 0)
     SyncError.UNKNOWN -> stringResource(R.string.error_unknown)
 }
 
+/** Fecha y hora con el idioma de la app (que en Android 13+ puede no ser el del sistema). */
+@Composable
 private fun formatTime(timestamp: Long): String {
-    val locale = Locale.getDefault()
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "dMMMjmm"), locale).format(Date(timestamp))
+    val locale = LocalConfiguration.current.locales[0]
+    val pattern = DateFormat.getBestDateTimePattern(locale, "dMMMjmm")
+    return java.time.format.DateTimeFormatter.ofPattern(pattern, locale)
+        .format(java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault()))
 }
 
 // ----------------------------------------------------------------------
@@ -518,7 +545,7 @@ private fun DigestRow(enabled: Boolean, minutes: Int, onEnabledChange: (Boolean)
     var pick by remember { mutableStateOf(false) }
     val is24 = DateFormat.is24HourFormat(context)
     val time = java.time.LocalTime.of(minutes / 60, minutes % 60)
-    val timeText = java.time.format.DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(time)
+    val timeText = java.time.format.DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a", LocalConfiguration.current.locales[0]).format(time)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -587,7 +614,9 @@ private fun SectionTitle(text: String) {
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 12.dp, top = 22.dp, bottom = 8.dp)
+        modifier = Modifier
+            .padding(start = 12.dp, top = 22.dp, bottom = 8.dp)
+            .semantics { heading() }
     )
 }
 

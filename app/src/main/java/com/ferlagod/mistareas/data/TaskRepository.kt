@@ -18,6 +18,8 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.local.TaskWithList
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.data.sync.SyncRepository
+import com.ferlagod.mistareas.data.sync.SyncTrigger
+import com.ferlagod.mistareas.data.sync.SyncReconcile
 import com.ferlagod.mistareas.util.Ids
 import kotlinx.coroutines.flow.Flow
 import com.ferlagod.mistareas.domain.Recurrence
@@ -30,12 +32,15 @@ import java.time.temporal.ChronoUnit
  * Operaciones locales sobre listas y tareas. Todo se guarda al instante en el dispositivo;
  * la sincronización con el servidor va detrás, sin bloquear nunca la interfaz.
  */
-class TaskRepository private constructor(context: Context) {
+class TaskRepository internal constructor(
+    private val db: AppDatabase,
+    private val sync: SyncTrigger
+) {
 
-    private val db = AppDatabase.getInstance(context)
+    private constructor(context: Context) : this(AppDatabase.getInstance(context), SyncRepository.getInstance(context))
+
     private val listDao = db.listDao()
     private val taskDao = db.taskDao()
-    private val sync = SyncRepository.getInstance(context)
 
     private fun now() = System.currentTimeMillis()
 
@@ -57,8 +62,10 @@ class TaskRepository private constructor(context: Context) {
     fun observeToday(today: LocalDate): Flow<List<TaskWithList>> = taskDao.observeDueUntil(today.toEpochDay())
     fun observeImportant(): Flow<List<TaskWithList>> = taskDao.observeImportant()
     /** Búsqueda literal: `%` y `_` no actúan como comodines de LIKE. */
-    fun search(query: String): Flow<List<TaskWithList>> =
-        taskDao.search(query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"))
+    fun search(query: String): Flow<List<TaskWithList>> {
+        val (text, tag) = searchArgs(query)
+        return taskDao.search(text, tag)
+    }
 
     suspend fun getTask(id: String): TaskEntity? = taskDao.get(id)
     suspend fun getActiveLists(): List<TaskListEntity> = listDao.getActive()
@@ -83,7 +90,7 @@ class TaskRepository private constructor(context: Context) {
 
     suspend fun updateList(id: String, name: String, color: ListColor) {
         val list = listDao.get(id) ?: return
-        if (list.name == name.trim() && list.color == color.name) return
+        if (list.readOnly || (list.name == name.trim() && list.color == color.name)) return
         listDao.upsert(list.copy(name = name.trim(), color = color.name, updatedAt = now(), dirty = true))
         sync.requestSync()
     }
@@ -144,7 +151,8 @@ class TaskRepository private constructor(context: Context) {
         rrule: String? = null,
         tags: List<String> = emptyList(),
         parentId: String? = null
-    ): String {
+    ): String? {
+        if (isReadOnly(listId)) return null
         val id = Ids.newId()
         db.withTransaction {
             val position = taskDao.maxPosition(listId) + 1
@@ -169,11 +177,36 @@ class TaskRepository private constructor(context: Context) {
     }
 
     /** Añade varias tareas de golpe (texto pegado o compartido, una por línea). */
-    suspend fun addTasks(listId: String, titles: List<String>) {
-        if (titles.isEmpty() || isReadOnly(listId)) return
+    suspend fun addTasks(listId: String, titles: List<String>) = addNewTasks(listId, titles.map { NewTask(it) })
+
+    /** Tarea por crear, ya interpretada (fecha, importante, aviso…). */
+    data class NewTask(
+        val title: String,
+        val due: LocalDate? = null,
+        val important: Boolean = false,
+        val reminderAt: Long? = null,
+        val rrule: String? = null,
+        val tags: List<String> = emptyList()
+    )
+
+    /** Añade varias tareas en una sola transacción y con una sola sincronización. */
+    suspend fun addNewTasks(listId: String, tasks: List<NewTask>) {
+        if (tasks.isEmpty() || isReadOnly(listId)) return
         db.withTransaction {
             var position = taskDao.maxPosition(listId)
-            taskDao.upsertAll(titles.map { TaskEntity(id = Ids.newId(), listId = listId, title = it.trim(), position = ++position) })
+            taskDao.upsertAll(tasks.map {
+                TaskEntity(
+                    id = Ids.newId(),
+                    listId = listId,
+                    title = it.title.trim(),
+                    dueDay = it.due?.toEpochDay(),
+                    priority = if (it.important) 1 else 0,
+                    reminderAt = it.reminderAt,
+                    rrule = it.rrule,
+                    tags = TaskEntity.joinTags(it.tags),
+                    position = ++position
+                )
+            })
         }
         sync.requestSync()
     }
@@ -357,13 +390,18 @@ class TaskRepository private constructor(context: Context) {
         if (task.synced) {
             taskDao.upsert(task.copy(id = Ids.movedTombstoneId(task.id), deleted = true, dirty = true, updatedAt = now()))
         }
+        // Vuelve a una lista donde dejó su marca de borrado sin sincronizar: recupera ese .ics
+        // (se actualizará con If-Match) en vez de que la marca lo borre en el servidor.
+        val tombstone = SyncReconcile.tombstoneToReuse(task, taskDao.getAllForList(targetListId))
+        if (tombstone != null) taskDao.hardDelete(tombstone.id)
         taskDao.upsert(
             task.copy(
                 listId = targetListId,
                 position = taskDao.maxPosition(targetListId) + 1,
-                remoteHref = null,
-                remoteEtag = null,
-                synced = false,
+                remoteHref = tombstone?.remoteHref,
+                remoteEtag = tombstone?.remoteEtag,
+                remoteRaw = tombstone?.remoteRaw ?: task.remoteRaw,
+                synced = tombstone != null,
                 dirty = true,
                 updatedAt = now()
             )
@@ -412,6 +450,15 @@ class TaskRepository private constructor(context: Context) {
     }
 
     companion object {
+        /**
+         * Texto a buscar y etiqueta (sin `#`), ya escapados para LIKE. Con solo `#` no se busca
+         * por etiqueta: si no, coincidiría cualquier tarea etiquetada.
+         */
+        internal fun searchArgs(query: String): Pair<String, String?> {
+            fun escape(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            return escape(query) to query.trimStart('#').takeIf { it.isNotEmpty() }?.let(::escape)
+        }
+
         @Volatile
         private var INSTANCE: TaskRepository? = null
 

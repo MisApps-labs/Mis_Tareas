@@ -12,6 +12,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.BackoffPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
@@ -39,10 +41,27 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
+        /**
+         * Sincroniza en cuanto haya red, reintentando con espera creciente si el servidor falla.
+         * Llamar fuera del hilo principal: consulta el estado de WorkManager.
+         */
         fun enqueueWhenOnline(context: Context) {
-            val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(ONLINE, ExistingWorkPolicy.KEEP, request)
+            val manager = WorkManager.getInstance(context)
+            val states = runCatching { manager.getWorkInfosForUniqueWork(ONLINE).get().map { it.state } }.getOrDefault(emptyList())
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build()
+            manager.enqueueUniqueWork(ONLINE, onlinePolicy(states), request)
         }
+
+        /**
+         * Si ya hay una pasada esperando, basta con ella; si la que hay está en marcha, puede que
+         * no vea el último cambio, así que se encadena otra detrás.
+         */
+        internal fun onlinePolicy(states: List<WorkInfo.State>): ExistingWorkPolicy =
+            if (states.any { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED }) ExistingWorkPolicy.KEEP
+            else ExistingWorkPolicy.APPEND_OR_REPLACE
 
         fun cancelAll(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)

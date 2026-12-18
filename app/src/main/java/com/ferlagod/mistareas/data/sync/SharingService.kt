@@ -52,7 +52,7 @@ class SharingService private constructor(context: Context) {
         return null
     }
 
-    private fun client(account: SyncAccount) = DavClient(account.username, account.password)
+    private fun client(account: SyncAccount) = DavClient(account.username, account.password, listOf(account.endpoint, account.serverUrl))
 
     /** URL del calendario de la lista; si aún no se ha subido, se sincroniza antes. */
     private suspend fun calendarUrl(listId: String): String {

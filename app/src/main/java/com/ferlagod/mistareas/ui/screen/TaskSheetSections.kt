@@ -25,10 +25,10 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -112,7 +112,7 @@ fun ReminderCard(reminderAt: Long?, dueDate: LocalDate?, today: LocalDate, onSet
                 Text(stringResource(R.string.reminder), style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (current != null) {
                     val past = current.isBefore(LocalDateTime.now())
                     InputChip(
@@ -308,7 +308,7 @@ fun RepeatCard(rrule: String?, onSet: (String?) -> Unit) {
                 Text(stringResource(R.string.repeat), style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (custom) {
                     FilterChip(selected = true, onClick = {}, label = { Text(repeatLabel(rrule)) }, shape = RoundedCornerShape(10.dp))
                 }
@@ -382,7 +382,7 @@ fun SubtasksCard(
                         .clickable { onOpen(sub) }
                         .padding(end = 14.dp)
                 ) {
-                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp)
+                    CheckCircle(checked = sub.done, color = accent, onToggle = { if (enabled) onToggle(sub) }, size = 22.dp, enabled = enabled, label = sub.title)
                     Text(
                         sub.title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -438,7 +438,7 @@ fun TagsCard(tags: List<String>, allTags: List<String>, enabled: Boolean, onSet:
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Label, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(stringResource(R.string.tags), style = MaterialTheme.typography.bodyLarge)
             }
@@ -450,7 +450,7 @@ fun TagsCard(tags: List<String>, allTags: List<String>, enabled: Boolean, onSet:
                             selected = true,
                             onClick = { if (enabled) onSet(tags - tag) },
                             label = { Text("#$tag") },
-                            trailingIcon = if (enabled) ({ Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.remove_due), modifier = Modifier.size(16.dp)) }) else null,
+                            trailingIcon = if (enabled) ({ Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_remove_tag, tag), modifier = Modifier.size(16.dp)) }) else null,
                             shape = RoundedCornerShape(10.dp)
                         )
                     }

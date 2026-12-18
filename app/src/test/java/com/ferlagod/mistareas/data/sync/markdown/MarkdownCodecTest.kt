@@ -113,6 +113,15 @@ class MarkdownCodecTest {
     }
 
     @Test
+    fun windowsReservedNamesAreAvoided() {
+        assertEquals("_CON.md", MarkdownCodec.fileNameFor("CON", emptySet()))
+        assertEquals("_nul.md", MarkdownCodec.fileNameFor("nul", emptySet()))
+        assertEquals("_Com1.txt.md", MarkdownCodec.fileNameFor("Com1.txt", emptySet()))
+        assertEquals("Consola.md", MarkdownCodec.fileNameFor("Consola", emptySet()))
+        assertEquals("COM10.md", MarkdownCodec.fileNameFor("COM10", emptySet()))
+    }
+
+    @Test
     fun reminders() {
         val doc = MarkdownCodec.parse("- [ ] Dentista 📅 2026-11-10 ⏰ 2026-11-10 09:30 🆔 d1")
         val task = doc.tasks.single()
@@ -120,5 +129,52 @@ class MarkdownCodecTest {
         assertEquals(LocalDate.of(2026, 11, 10).atTime(9, 30), task.reminder)
         assertEquals(LocalDate.of(2026, 11, 10), task.due)
         assertEquals("# L\n\n- [ ] Dentista 📅 2026-11-10 ⏰ 2026-11-10 09:30 🆔 d1\n", MarkdownCodec.write("L", ListColor.DEFAULT, doc.tasks))
+    }
+
+    @Test
+    fun longTagLikeTokensAreParsedInLinearTime() {
+        val start = System.nanoTime()
+        MarkdownCodec.parse("- [ ] #" + "1".repeat(30_000) + "!")
+        MarkdownCodec.parse("- [ ] Tarea #" + "a".repeat(30_000) + "!")
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("tardó $ms ms", ms < 500)
+        assertEquals(listOf("casa", "x1"), MarkdownCodec.parse("- [ ] Leche #casa #x1 #123").tasks.single().tags)
+    }
+
+    @Test
+    fun utf8BomDoesNotBreakFrontMatter() {
+        val doc = MarkdownCodec.parse("\uFEFF---\ncolor: green\n---\n\n# Compra\n- [ ] Leche\n")
+        assertEquals(com.ferlagod.mistareas.data.model.ListColor.GREEN, doc.color)
+        assertEquals("Compra", doc.title)
+        assertEquals(listOf("Leche"), doc.tasks.map { it.title })
+        val out = MarkdownCodec.write("Compra", com.ferlagod.mistareas.data.model.ListColor.GREEN, doc.tasks, doc)
+        assertEquals(1, Regex("^---$", RegexOption.MULTILINE).findAll(out).count() / 2)
+    }
+
+    @Test
+    fun crlfFilesAreParsed() {
+        val doc = MarkdownCodec.parse("# Casa\r\n- [ ] Barrer 🆔 a1\r\n    nota\r\n")
+        assertEquals("nota", doc.tasks.single().notes)
+    }
+
+    @Test
+    fun notesLookingLikeTasksRoundTrip() {
+        val task = MdTask(id = "a1", title = "Mudanza", notes = "Pasos:\n- [ ] cajas\n\\otra")
+        val out = MarkdownCodec.write("Casa", com.ferlagod.mistareas.data.model.ListColor.DEFAULT, listOf(task))
+        val back = MarkdownCodec.parse(out).tasks
+        assertEquals(1, back.size)
+        assertEquals(task.notes, back.single().notes)
+    }
+
+    @Test
+    fun multiParagraphNotesSurviveStrippedBlankLines() {
+        val task = MdTask(id = "a1", title = "Receta", notes = "Primer párrafo\n\nSegundo párrafo")
+        val written = MarkdownCodec.write("Cocina", com.ferlagod.mistareas.data.model.ListColor.DEFAULT, listOf(task, MdTask(id = "b2", title = "Otra")))
+        // Un editor quita los espacios de la línea en blanco.
+        val stripped = written.lines().joinToString("\n") { it.trimEnd() }
+        val doc = MarkdownCodec.parse(stripped)
+        assertEquals(listOf("Receta", "Otra"), doc.tasks.map { it.title })
+        assertEquals(task.notes, doc.tasks.first().notes)
+        assertTrue(doc.extra.isEmpty())
     }
 }

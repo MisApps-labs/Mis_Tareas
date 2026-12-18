@@ -105,6 +105,11 @@
         <item quantity="many">Aggiungi %d attività</item>
         <item quantity="other">Aggiungi %d attività</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… e altre %d</item>
+        <item quantity="many">… e altre %d</item>
+        <item quantity="other">… e altre %d</item>
+    </plurals>
     <string name="share_choose_list">Nella lista</string>
 
     <!-- Impostazioni -->
@@ -143,6 +148,8 @@
     <string name="error_network">Impossibile raggiungere il server. Controlla l’indirizzo e la connessione.</string>
     <string name="error_not_found">Nessuna cartella né calendario di attività trovato a questo indirizzo.</string>
     <string name="error_invalid_url">L’indirizzo del server non sembra corretto.</string>
+    <string name="error_https_required">L’indirizzo deve iniziare con https://. Android non consente connessioni non cifrate, che esporrebbero la tua password.</string>
+    <string name="error_invalid_folder">Questo nome di cartella non è valido (evita «.», «..» e le barre rovesciate).</string>
     <string name="error_server">Il server ha restituito un errore (%d).</string>
     <string name="error_unknown">Qualcosa è andato storto. Riprova.</string>
     <string name="smart_input">Inserimento intelligente</string>
@@ -185,6 +192,9 @@
     <string name="cd_clear_search">Cancella ricerca</string>
     <string name="cd_done">Completata</string>
     <string name="cd_pending">Da fare</string>
+    <string name="cd_remove_tag">Rimuovi l’etichetta #%1$s</string>
+    <string name="cd_expanded">Espanso</string>
+    <string name="cd_collapsed">Compresso</string>
     <string name="cd_mark_important">Segna come importante</string>
     <string name="cd_unmark_important">Togli da importanti</string>
     <string name="cd_ignore_suggestion">Ignora suggerimento</string>

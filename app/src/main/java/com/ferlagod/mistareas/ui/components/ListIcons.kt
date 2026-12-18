@@ -21,17 +21,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import java.text.Normalizer
 
 private val ICON_RULES: List<Pair<List<String>, ImageVector>> = listOf(
-    listOf("compra", "super", "mercado", "shopping", "grocer", "despensa") to Icons.Rounded.ShoppingCart,
-    listOf("casa", "hogar", "home", "house", "limpieza", "chores") to Icons.Rounded.Home,
-    listOf("trabajo", "oficina", "work", "office", "proyecto", "project") to Icons.Rounded.Work,
-    listOf("viaje", "vacacion", "travel", "trip", "maleta") to Icons.Rounded.Flight,
-    listOf("receta", "comida", "menu", "cocina", "recipe", "meal", "food") to Icons.Rounded.Restaurant,
-    listOf("farmacia", "medic", "salud", "pharmacy", "health") to Icons.Rounded.LocalPharmacy,
-    listOf("gym", "gimnasio", "deporte", "entreno", "workout", "sport") to Icons.Rounded.FitnessCenter,
-    listOf("regalo", "navidad", "cumple", "gift", "christmas", "birthday") to Icons.Rounded.CardGiftcard,
-    listOf("libro", "leer", "lectura", "book", "reading") to Icons.AutoMirrored.Rounded.MenuBook,
-    listOf("cole", "clase", "estudio", "examen", "school", "study") to Icons.Rounded.School,
-    listOf("perro", "gato", "mascota", "pet", "dog", "cat") to Icons.Rounded.Pets
+    listOf("compra", "super", "mercado", "shopping", "grocer", "despensa", "courses", "achat", "epicerie", "einkauf", "lebensmittel", "spesa", "alimentari") to Icons.Rounded.ShoppingCart,
+    listOf("casa", "hogar", "home", "house", "limpieza", "chores", "maison", "menage", "haus", "putzen", "pulizie") to Icons.Rounded.Home,
+    listOf("trabajo", "oficina", "work", "office", "proyecto", "project", "travail", "bureau", "projet", "arbeit", "buro", "projekt", "lavoro", "ufficio", "progetto") to Icons.Rounded.Work,
+    listOf("viaje", "vacacion", "travel", "trip", "maleta", "voyage", "vacances", "reise", "urlaub", "viaggio", "vacanze") to Icons.Rounded.Flight,
+    listOf("receta", "comida", "menu", "cocina", "recipe", "meal", "food", "recette", "cuisine", "repas", "rezept", "essen", "kochen", "ricetta", "cucina", "pasti") to Icons.Rounded.Restaurant,
+    listOf("farmacia", "medic", "salud", "pharmacy", "health", "pharmacie", "sante", "apotheke", "gesundheit", "salute") to Icons.Rounded.LocalPharmacy,
+    listOf("gym", "gimnasio", "deporte", "entreno", "workout", "sport", "palestra", "fitness") to Icons.Rounded.FitnessCenter,
+    listOf("regalo", "navidad", "cumple", "gift", "christmas", "birthday", "cadeau", "noel", "anniversaire", "geschenk", "weihnacht", "geburtstag", "natale", "compleanno") to Icons.Rounded.CardGiftcard,
+    listOf("libro", "leer", "lectura", "book", "reading", "livre", "lecture", "buch", "lesen", "lettura") to Icons.AutoMirrored.Rounded.MenuBook,
+    listOf("cole", "clase", "estudio", "examen", "school", "study", "ecole", "cours", "etude", "schule", "studium", "scuola", "studio") to Icons.Rounded.School,
+    listOf("perro", "gato", "mascota", "pet", "dog", "cat", "chien", "chat", "animaux", "hund", "katze", "haustier", "cane", "gatto") to Icons.Rounded.Pets
 )
 
 /** Icono según el nombre de la lista ("Compra" → carrito, "Casa" → casa…). */

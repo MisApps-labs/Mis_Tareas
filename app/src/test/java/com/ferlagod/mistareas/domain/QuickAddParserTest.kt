@@ -125,4 +125,15 @@ class QuickAddParserTest {
         assertNull(parse("Llamar al 112").time)
         assertEquals("Pack de 12", parse("Pack de 12").title)
     }
+
+    @Test
+    fun longTagLikeTokensAreParsedInLinearTime() {
+        val start = System.nanoTime()
+        val result = QuickAddParser.parse("#" + "a".repeat(30_000) + "!")
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("tardó $ms ms", ms < 500)
+        assertTrue(result.tags.isEmpty())
+        assertEquals(listOf("casa"), QuickAddParser.parse("Leche #casa").tags)
+        assertTrue(QuickAddParser.parse("Llamar #123").tags.isEmpty())
+    }
 }

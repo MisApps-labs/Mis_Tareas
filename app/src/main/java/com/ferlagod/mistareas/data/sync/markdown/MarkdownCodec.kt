@@ -83,13 +83,15 @@ object MarkdownCodec {
     private val REMINDER = Regex("""\s*⏰$VS\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}:\d{2}))?""")
     private val RECURRENCE = Regex("""\s*🔁$VS\s*(every\b[^📅⏰✅🆔⏫🔼🔽⏬🔺➕⏳🛫]*)""", RegexOption.IGNORE_CASE)
     /** `#etiqueta` de Obsidian: no puede ser solo números ("#2" no es etiqueta). */
-    private val TAG = Regex("""(?<=^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)""")
+    // Lookahead (al menos un carácter que no sea dígito) en vez de dos cuantificadores solapados: tiempo lineal.
+    private val TAG = Regex("""(?<=^|\s)#(?=[\p{L}\p{N}_/-]*[\p{L}_/-])([\p{L}\p{N}_/-]+)""")
     private val PRIORITY = Regex("""\s*(🔺|⏫|🔼|🔽|⏬)$VS""")
     private const val NOTE_INDENT = "    "
     private val REMINDER_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
     fun parse(text: String): MdDocument {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        // Sin la marca BOM que añaden algunos editores (rompería la cabecera YAML).
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').split('\n')
         var index = 0
         var frontMatter = emptyList<String>()
         if (lines.firstOrNull()?.trim() == "---") {
@@ -129,7 +131,12 @@ object MarkdownCodec {
                     current = parseTask(taskMatch.groupValues[1], taskMatch.groupValues[2]).copy(parentIndex = parent)
                 }
                 current != null && line.isNotEmpty() && (line[0] == ' ' || line[0] == '\t') -> {
-                    currentNotes += line.trimStart()
+                    currentNotes += unescapeNote(line.trimStart())
+                }
+                // Línea en blanco dentro de una nota (un editor quitó sus espacios): la nota sigue si lo
+                // siguiente vuelve a estar sangrado y no es otra tarea.
+                current != null && line.isBlank() && continuesNote(lines, index) -> {
+                    currentNotes += ""
                 }
                 title == null && tasks.isEmpty() && current == null && HEADING.matches(line) -> {
                     title = HEADING.matchEntire(line)!!.groupValues[1]
@@ -150,6 +157,21 @@ object MarkdownCodec {
             tasks = tasks
         )
     }
+
+    /** ¿Tras las líneas en blanco que empiezan en [from] sigue una línea de nota (sangrada, no tarea)? */
+    private fun continuesNote(lines: List<String>, from: Int): Boolean {
+        val next = (from until lines.size).firstOrNull { lines[it].isNotBlank() }?.let { lines[it] } ?: return false
+        return (next[0] == ' ' || next[0] == '\t') && TASK_LINE.matchEntire(next) == null
+    }
+
+    /**
+     * Una línea de nota que parece una tarea ("- [ ] paso") se escribe con "\" delante para que al
+     * releerla no se convierta en subtarea (en Markdown "\-" se ve como "-").
+     */
+    private fun escapeNote(note: String): String = if (TASK_LINE.matches(note) || note.startsWith("\\")) "\\$note" else note
+
+    private fun unescapeNote(note: String): String =
+        if (note.startsWith("\\") && (TASK_LINE.matches(note.substring(1)) || note.startsWith("\\\\"))) note.substring(1) else note
 
     private fun parseTask(mark: String, rest: String): MdTask {
         var text = rest
@@ -249,7 +271,7 @@ object MarkdownCodec {
             task.id?.let { sb.append(" 🆔 ").append(it) }
             sb.append('\n')
             if (task.notes.isNotBlank()) {
-                task.notes.trimEnd().split('\n').forEach { note -> sb.append(indent).append(NOTE_INDENT).append(note).append('\n') }
+                task.notes.trimEnd().split('\n').forEach { note -> sb.append(indent).append(NOTE_INDENT).append(escapeNote(note)).append('\n') }
             }
             task.id?.let { id -> children[id]?.forEach { writeTask(it, depth + 1) } }
         }
@@ -272,12 +294,16 @@ object MarkdownCodec {
             .trim('.')
             .take(60)
             .ifBlank { "Lista" }
+            // Windows no admite CON, PRN, AUX, NUL, COM1-9 ni LPT1-9 (con cualquier extensión).
+            .let { if (it.substringBefore('.').trim().uppercase() in WINDOWS_RESERVED) "_$it" else it }
         val lowerTaken = taken.map { it.lowercase() }.toSet()
         var candidate = "$base.md"
         var n = 2
         while (candidate.lowercase() in lowerTaken) candidate = "$base $n.md".also { n++ }
         return candidate
     }
+
+    private val WINDOWS_RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 }
 
 /** Repeticiones del plugin Tasks de Obsidian ("every 2 weeks on Monday, Friday") ⇄ RRULE. */

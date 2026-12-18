@@ -36,6 +36,21 @@ data class SyncAccount(
     val password: String,
     val folder: String,
     val endpoint: String
+) {
+    /** Sin la contraseña: así no aparece nunca en trazas ni registros. */
+    override fun toString(): String =
+        "SyncAccount(mode=$mode, serverUrl=$serverUrl, username=$username, password=***, folder=$folder, endpoint=$endpoint)"
+
+    /** Lo que necesita ver la interfaz (sin credenciales). */
+    fun summary() = SyncAccountSummary(mode, serverUrl, username, folder)
+}
+
+/** Datos de la cuenta que se muestran en pantalla; nunca incluye la contraseña. */
+data class SyncAccountSummary(
+    val mode: SyncMode,
+    val serverUrl: String,
+    val username: String,
+    val folder: String
 )
 
 /**
@@ -113,8 +128,10 @@ class SyncPreferences private constructor(context: Context) {
             }
 
         /**
-         * Si el Keystore se ha perdido (p. ej. tras restaurar en otro dispositivo), el fichero cifrado
-         * es ilegible: se borra y se crea de nuevo (habrá que volver a conectar la cuenta).
+         * Abre el almacén cifrado. Un fallo puntual del Keystore se reintenta; solo si la clave se ha
+         * perdido o el fichero está corrupto (p. ej. tras restaurar en otro dispositivo) se borra y se
+         * crea de nuevo (habrá que volver a conectar la cuenta). Si aun así no se puede abrir, la app
+         * sigue sin cuenta con preferencias en memoria en vez de cerrarse al arrancar.
          */
         private fun createPrefs(context: Context): SharedPreferences {
             fun build(): SharedPreferences {
@@ -129,13 +146,33 @@ class SyncPreferences private constructor(context: Context) {
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
             }
-            return try {
-                build()
+            val first = try {
+                return build()
             } catch (e: Exception) {
-                Log.w(TAG, "Preferencias seguras ilegibles; se reinician", e)
-                context.deleteSharedPreferences(PREFS_FILENAME)
-                build()
+                e
             }
+            Log.w(TAG, "No se pudieron abrir las preferencias seguras: ${first::class.simpleName}")
+            try {
+                Thread.sleep(RETRY_DELAY_MS)
+                return build()
+            } catch (_: Exception) {
+            }
+            if (isUnreadableStore(first)) {
+                Log.w(TAG, "Preferencias seguras ilegibles; se reinician")
+                context.deleteSharedPreferences(PREFS_FILENAME)
+                try {
+                    return build()
+                } catch (_: Exception) {
+                }
+            }
+            Log.w(TAG, "Almacén seguro no disponible; se sigue sin cuenta")
+            return InMemoryPreferences()
         }
+
+        private const val RETRY_DELAY_MS = 250L
+
+        /** ¿El error indica clave perdida o datos corruptos (y no un fallo pasajero)? */
+        internal fun isUnreadableStore(e: Throwable): Boolean =
+            generateSequence(e) { it.cause }.take(8).any { it is java.security.GeneralSecurityException || it is java.io.IOException }
     }
 }

@@ -4,8 +4,9 @@
 
 package com.ferlagod.mistareas.data.sync
 
+import android.app.Application
 import android.content.Context
-import android.util.Log
+import com.ferlagod.mistareas.util.SafeLog
 import androidx.room.withTransaction
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.pref.SyncAccount
@@ -37,7 +38,7 @@ interface SyncEngine {
 }
 
 /** Tipo de error, para mostrar un mensaje comprensible. */
-enum class SyncError { AUTH, NETWORK, NOT_FOUND, INVALID_URL, SERVER, UNKNOWN }
+enum class SyncError { AUTH, NETWORK, NOT_FOUND, INVALID_URL, HTTPS_REQUIRED, INVALID_FOLDER, SERVER, UNKNOWN }
 
 sealed interface SyncState {
     data object Disabled : SyncState
@@ -50,17 +51,24 @@ fun Throwable.toSyncError(): SyncError = when (this) {
     is DavAuthException -> SyncError.AUTH
     is ServiceNotFoundException -> SyncError.NOT_FOUND
     is InvalidUrlException -> SyncError.INVALID_URL
+    is InvalidFolderException -> SyncError.INVALID_FOLDER
+    is HttpsRequiredException -> SyncError.HTTPS_REQUIRED
     is DavException -> if (code == 404 || code == 409) SyncError.NOT_FOUND else SyncError.SERVER
     is javax.net.ssl.SSLException -> SyncError.NETWORK
     is IOException -> SyncError.NETWORK
     else -> SyncError.UNKNOWN
 }
 
+/** Pide una sincronización (con una pequeña espera para agrupar cambios seguidos). */
+interface SyncTrigger {
+    fun requestSync(delayMs: Long = 1500)
+}
+
 /**
  * Punto único de sincronización: una sola a la vez (mutex), con estado observable,
  * agrupando los cambios rápidos (al tachar varias tareas seguidas se sincroniza una vez).
  */
-class SyncRepository private constructor(private val context: Context) {
+class SyncRepository private constructor(private val context: Application) : SyncTrigger {
 
     private val db = AppDatabase.getInstance(context)
     private val prefs = SyncPreferences.getInstance(context)
@@ -75,7 +83,7 @@ class SyncRepository private constructor(private val context: Context) {
     val lastSync: StateFlow<Long?> get() = prefs.lastSync
 
     private fun engineFor(account: SyncAccount): SyncEngine {
-        val client = DavClient(account.username, account.password)
+        val client = DavClient(account.username, account.password, listOf(account.endpoint, account.serverUrl))
         return when (account.mode) {
             SyncMode.CALDAV -> CalDavSyncEngine(db, client, account.endpoint)
             SyncMode.WEBDAV -> WebDavSyncEngine(db, client, account.endpoint)
@@ -99,7 +107,7 @@ class SyncRepository private constructor(private val context: Context) {
             _state.value = SyncState.Idle
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Error de sincronización", e)
+            SafeLog.w(TAG, "Error de sincronización", e)
             _state.value = SyncState.Failed(e.toSyncError(), (e as? DavException)?.code)
             Result.failure(e)
         }
@@ -114,7 +122,7 @@ class SyncRepository private constructor(private val context: Context) {
      * no completarse nunca). La nueva espera al mutex y recoge lo que haya cambiado mientras;
      * si ya hay otra esperando, basta con esa.
      */
-    fun requestSync(delayMs: Long = 1500) {
+    override fun requestSync(delayMs: Long) {
         if (prefs.account.value == null) return
         pending?.cancel()
         pending = scope.launch {
@@ -126,7 +134,8 @@ class SyncRepository private constructor(private val context: Context) {
                 } finally {
                     queued.set(false)
                 }
-                if (result.exceptionOrNull()?.toSyncError() == SyncError.NETWORK) SyncWorker.enqueueWhenOnline(context)
+                val error = result.exceptionOrNull()?.toSyncError()
+                if (error == SyncError.NETWORK || error == SyncError.SERVER) SyncWorker.enqueueWhenOnline(context)
             }
         }
     }
@@ -141,7 +150,7 @@ class SyncRepository private constructor(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo conectar", e)
+            SafeLog.w(TAG, "No se pudo conectar", e)
             return Result.failure(e)
         }
         mutex.withLock {
@@ -181,10 +190,10 @@ class SyncRepository private constructor(private val context: Context) {
                 listDao.hardDelete(list.id)
                 continue
             }
-            listDao.upsert(list.copy(remoteHref = null, remoteTag = null, remoteRaw = null, syncToken = null, dirty = true))
+            listDao.upsert(SyncReconcile.detachedList(list))
             for (task in taskDao.getAllForList(list.id)) {
                 if (task.deleted) taskDao.hardDelete(task.id)
-                else taskDao.upsert(task.copy(remoteHref = null, remoteEtag = null, synced = false, dirty = true))
+                else taskDao.upsert(SyncReconcile.detachedTask(task))
             }
         }
     }
@@ -204,7 +213,7 @@ class SyncRepository private constructor(private val context: Context) {
 
         fun getInstance(context: Context): SyncRepository =
             INSTANCE ?: synchronized(this) {
-                INSTANCE ?: SyncRepository(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: SyncRepository(context.applicationContext as Application).also { INSTANCE = it }
             }
     }
 }

@@ -105,6 +105,11 @@
         <item quantity="many">Ajouter %d tâches</item>
         <item quantity="other">Ajouter %d tâches</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… et %d de plus</item>
+        <item quantity="many">… et %d de plus</item>
+        <item quantity="other">… et %d de plus</item>
+    </plurals>
     <string name="share_choose_list">Dans la liste</string>
 
     <!-- Réglages -->
@@ -143,6 +148,8 @@
     <string name="error_network">Impossible de joindre le serveur. Vérifiez l’adresse et votre connexion.</string>
     <string name="error_not_found">Aucun dossier ni calendrier de tâches trouvé à cette adresse.</string>
     <string name="error_invalid_url">L’adresse du serveur ne semble pas correcte.</string>
+    <string name="error_https_required">L’adresse doit commencer par https://. Android n’autorise pas les connexions non chiffrées, qui exposeraient votre mot de passe.</string>
+    <string name="error_invalid_folder">Ce nom de dossier n’est pas valide (évitez « . », « .. » et les barres obliques inverses).</string>
     <string name="error_server">Le serveur a renvoyé une erreur (%d).</string>
     <string name="error_unknown">Une erreur s’est produite. Réessayez.</string>
     <string name="smart_input">Saisie intelligente</string>
@@ -185,6 +192,9 @@
     <string name="cd_clear_search">Effacer la recherche</string>
     <string name="cd_done">Terminée</string>
     <string name="cd_pending">À faire</string>
+    <string name="cd_remove_tag">Retirer l’étiquette #%1$s</string>
+    <string name="cd_expanded">Développé</string>
+    <string name="cd_collapsed">Réduit</string>
     <string name="cd_mark_important">Marquer comme importante</string>
     <string name="cd_unmark_important">Retirer des importantes</string>
     <string name="cd_ignore_suggestion">Ignorer la suggestion</string>

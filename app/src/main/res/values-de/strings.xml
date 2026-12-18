@@ -98,6 +98,10 @@
         <item quantity="one">%d Aufgabe hinzufügen</item>
         <item quantity="other">%d Aufgaben hinzufügen</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… und %d weitere</item>
+        <item quantity="other">… und %d weitere</item>
+    </plurals>
     <string name="share_choose_list">In die Liste</string>
 
     <!-- Einstellungen -->
@@ -136,6 +140,8 @@
     <string name="error_network">Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.</string>
     <string name="error_not_found">Unter dieser Adresse wurde kein Ordner und kein Aufgabenkalender gefunden.</string>
     <string name="error_invalid_url">Die Serveradresse scheint nicht korrekt zu sein.</string>
+    <string name="error_https_required">Die Adresse muss mit https:// beginnen. Android erlaubt keine unverschlüsselten Verbindungen, die dein Passwort preisgeben würden.</string>
+    <string name="error_invalid_folder">Dieser Ordnername ist ungültig (vermeide „.“, „..“ und Backslashes).</string>
     <string name="error_server">Der Server hat einen Fehler gemeldet (%d).</string>
     <string name="error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="smart_input">Intelligente Eingabe</string>
@@ -178,6 +184,9 @@
     <string name="cd_clear_search">Suche löschen</string>
     <string name="cd_done">Erledigt</string>
     <string name="cd_pending">Offen</string>
+    <string name="cd_remove_tag">Tag #%1$s entfernen</string>
+    <string name="cd_expanded">Ausgeklappt</string>
+    <string name="cd_collapsed">Eingeklappt</string>
     <string name="cd_mark_important">Als wichtig markieren</string>
     <string name="cd_unmark_important">Nicht mehr wichtig</string>
     <string name="cd_ignore_suggestion">Vorschlag ignorieren</string>

@@ -20,6 +20,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.net.toUri
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarDuration
@@ -62,7 +63,8 @@ private object Routes {
     const val SMART = "smart/{view}"
     const val SETTINGS = "settings"
 
-    fun list(id: String) = "list/$id"
+    /** El id se codifica: un "/" u otro carácter reservado no debe cambiar la ruta (llega de otras apps). */
+    fun list(id: String) = "list/${android.net.Uri.encode(id)}"
     fun smart(view: SmartView) = "smart/${view.name}"
 }
 
@@ -80,15 +82,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
 
-        // Con la app abierta se sincroniza cada minuto: si alguien con quien compartes una lista
-        // tacha algo en el súper, lo ves enseguida (con el CTag, si no hay cambios cuesta una petición).
-        // De paso se comprueba si ha cambiado el día (app abierta pasada la medianoche).
+        // Con la app abierta se comprueba cada minuto si ha cambiado el día (pasada la medianoche) y,
+        // con listas compartidas en Nextcloud Tasks, se sincroniza: si alguien tacha algo en el súper,
+        // lo ves enseguida (con el CTag, si no hay cambios cuesta una petición). Sin listas
+        // compartidas basta con cada 10 minutos.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var minute = 0L
                 while (true) {
                     delay(FOREGROUND_SYNC_MS)
-                    viewModel.refreshToday()
-                    viewModel.triggerSync()
+                    viewModel.foregroundTick(++minute)
                 }
             }
         }
@@ -159,6 +162,7 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
     val lists by viewModel.lists.collectAsStateWithLifecycle()
     val pendingOpenTask by viewModel.pendingOpenTask.collectAsStateWithLifecycle()
     val pendingOpenToday by viewModel.pendingOpenToday.collectAsStateWithLifecycle()
+    val pendingNewTask by viewModel.pendingNewTask.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     fun openNotificationSettings() {
@@ -191,11 +195,20 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
         }
     }
 
+    // Acceso directo "Nueva tarea": la hoja vive en Inicio, así que se vuelve allí desde cualquier pantalla.
+    LaunchedEffect(pendingNewTask) {
+        if (pendingNewTask) navController.popBackStack(Routes.HOME, inclusive = false)
+    }
+
     LaunchedEffect(pendingOpenTask) {
         val target = pendingOpenTask ?: return@LaunchedEffect
-        navController.navigate(Routes.list(target.listId)) {
-            popUpTo(Routes.HOME)
-            launchSingleTop = true
+        try {
+            navController.navigate(Routes.list(target.listId)) {
+                popUpTo(Routes.HOME)
+                launchSingleTop = true
+            }
+        } catch (e: IllegalArgumentException) {
+            viewModel.pendingOpenTask.value = null
         }
     }
 
@@ -237,7 +250,7 @@ private fun AppNavHost(viewModel: MainViewModel, activity: MainActivity) {
                         )
                         if (result == SnackbarResult.ActionPerformed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             context.startActivity(
-                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + context.packageName))
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
                             )
                         }
                     }

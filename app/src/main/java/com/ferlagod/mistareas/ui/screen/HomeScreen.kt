@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AddTask
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
@@ -39,7 +41,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
@@ -62,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,12 +78,17 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.local.ListSummary
 import com.ferlagod.mistareas.data.local.TaskWithList
@@ -106,6 +113,7 @@ import com.ferlagod.mistareas.ui.theme.AccentStar
 import com.ferlagod.mistareas.ui.theme.isAppInDarkTheme
 import com.ferlagod.mistareas.ui.theme.toColor
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -234,7 +242,7 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         GroupLabel(stringResource(R.string.my_lists), modifier = Modifier.weight(1f))
                         TextButton(onClick = { showNewList = true }) {
-                            Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.new_list), fontWeight = FontWeight.SemiBold)
                         }
@@ -257,7 +265,7 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    itemsIndexed(summaries, key = { _, it -> it.list.id }) { index, summary ->
+                    itemsIndexed(summaries, key = { _, it -> it.list.id }, contentType = { _, _ -> "list" }) { index, summary ->
                         Surface(
                             shape = groupShape(index, summaries.size),
                             color = MaterialTheme.colorScheme.surface,
@@ -321,7 +329,7 @@ fun HomeScreen(
             title = stringResource(if (sharedBy != null) R.string.leave_list_title else R.string.delete_list_title),
             message = if (sharedBy != null) stringResource(R.string.leave_list_message, summary.list.name, sharedBy)
             else pluralStringResource(R.plurals.delete_list_message, summary.total, summary.list.name, summary.total),
-            confirmLabel = stringResource(R.string.delete),
+            confirmLabel = stringResource(if (sharedBy != null) R.string.leave_list else R.string.delete),
             onDismiss = { listToDelete = null },
             onConfirm = {
                 viewModel.deleteList(summary.list.id)
@@ -342,12 +350,7 @@ fun HomeScreen(
     }
 
     openTaskId?.let { id ->
-        val task = searchResults.firstOrNull { it.task.id == id }?.task
-        if (task == null) {
-            LaunchedEffect(id) { openTaskId = null }
-        } else {
-            TaskSheet(task = task, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
-        }
+        TaskSheetFor(taskId = id, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
     }
 }
 
@@ -357,7 +360,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchResultItems(
     today: java.time.LocalDate,
     onOpen: (String) -> Unit
 ) {
-    itemsIndexed(results, key = { _, it -> "s:" + it.task.id }) { index, item ->
+    itemsIndexed(results, key = { _, it -> "s:" + it.task.id }, contentType = { _, _ -> "task" }) { index, item ->
         val color = ListColor.fromKey(item.listColor).toColor(isAppInDarkTheme())
         Surface(shape = groupShape(index, results.size), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             Column {
@@ -384,7 +387,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchResultItems(
  */
 @Composable
 private fun HomeHeader(pendingToday: Int, listCount: Int, actions: @Composable () -> Unit) {
-    val hour = remember { LocalTime.now().hour }
+    // Se recalcula mientras la pantalla está a la vista: la app puede quedarse abierta horas.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val hour by produceState(LocalTime.now().hour, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = LocalTime.now().hour
+                delay(60_000)
+            }
+        }
+    }
     val greeting = stringResource(
         when (hour) {
             in 6..12 -> R.string.greeting_morning
@@ -439,17 +451,18 @@ private fun HomeHeader(pendingToday: Int, listCount: Int, actions: @Composable (
 
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch: () -> Unit) {
+    val searchHint = stringResource(R.string.search_hint)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .heightIn(min = 48.dp)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, end = 4.dp),
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -462,7 +475,9 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = searchHint },
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
                         Text(
@@ -515,7 +530,7 @@ private fun SmartRow(title: String, icon: ImageVector, tint: Color, count: Int, 
             fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -567,14 +582,16 @@ private fun ListRow(
         Text(text = summary.pending.toString(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
             IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_list_options, summary.list.name), tint = MaterialTheme.colorScheme.outlineVariant)
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_list_options, summary.list.name), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.edit_list)) },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    onClick = { showMenu = false; onEdit() }
-                )
+                if (!summary.list.readOnly) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_list)) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = { showMenu = false; onEdit() }
+                    )
+                }
                 if (canMoveUp) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.move_up)) },

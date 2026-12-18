@@ -25,8 +25,13 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = BrandOrangeOnContainer,
     secondary = LogoTeal,
     onSecondary = Color.White,
+    // Sin estos, Material 3 pinta de morado los botones segmentados y los chips seleccionados.
+    secondaryContainer = BrandOrangeContainer,
+    onSecondaryContainer = BrandOrangeOnContainer,
     tertiary = LogoMustard,
     onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFFD5EBF2),
+    onTertiaryContainer = Color(0xFF0B3542),
     background = BackgroundLight,
     onBackground = TextPrimaryLight,
     surface = SurfaceLight,
@@ -38,7 +43,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHigh = SurfaceLight,
     outline = OutlineLight,
     outlineVariant = TextTertiaryLight,
-    error = AccentRed,
+    error = AccentRedLight,
     onError = Color.White
 )
 
@@ -49,8 +54,12 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = Color.White,
     secondary = LogoTeal,
     onSecondary = Color.White,
+    secondaryContainer = BrandOrangeDarkContainer,
+    onSecondaryContainer = Color.White,
     tertiary = LogoMustard,
     onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF1F4F5E),
+    onTertiaryContainer = Color.White,
     background = BackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SurfaceDark,
@@ -62,7 +71,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHigh = SurfaceVariantDark,
     outline = OutlineDark,
     outlineVariant = TextTertiaryDark,
-    error = AccentRed,
+    error = AccentRedDark,
     onError = Color.White
 )
 

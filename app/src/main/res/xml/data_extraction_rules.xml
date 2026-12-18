@@ -7,11 +7,12 @@
 <!--
   Android 12+:
   - Copia en la nube de Google: solo las tareas y los ajustes visibles (no las credenciales,
-    que dependen del Keystore de este dispositivo).
+    que dependen del Keystore de este dispositivo), y solo si la copia va cifrada de extremo a
+    extremo (con bloqueo de pantalla); si no, no se sube nada.
   - Transferencia directa entre dispositivos: igual.
 -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="database" path="." />
         <include domain="sharedpref" path="mistareas_settings.xml" />
     </cloud-backup>

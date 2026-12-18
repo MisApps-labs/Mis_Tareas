@@ -15,8 +15,8 @@ class MarkdownMergeTest {
 
     private val zone = ZoneOffset.UTC
     private var counter = 0
-    private fun merge(local: List<TaskEntity>, remote: List<MdTask>) =
-        MarkdownMerge.merge("L", local, remote, zone, now = 1000L, newId = { "new${counter++}" })
+    private fun merge(local: List<TaskEntity>, remote: List<MdTask>, previous: List<MdTask>? = null) =
+        MarkdownMerge.merge("L", local, remote, previous, zone, now = 1000L, newId = { "new${counter++}" })
 
     private fun task(id: String, title: String, synced: Boolean = true, dirty: Boolean = false, deleted: Boolean = false, position: Long = 0) =
         TaskEntity(id = id, listId = "L", title = title, synced = synced, dirty = dirty, deleted = deleted, position = position, updatedAt = 1L, createdAt = 1L)
@@ -38,6 +38,17 @@ class MarkdownMergeTest {
     fun localDeletionWins() {
         val result = merge(listOf(task("a", "Leche", dirty = true, deleted = true)), listOf(MdTask("a", "Leche")))
         assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun localDeletionKeepsTaskEditedElsewhere() {
+        val result = merge(
+            listOf(task("a", "Leche", dirty = true, deleted = true), task("b", "Pan", dirty = true, deleted = true)),
+            listOf(MdTask("a", "Leche entera"), MdTask("b", "Pan")),
+            previous = listOf(MdTask("a", "Leche"), MdTask("b", "Pan"))
+        )
+        assertEquals(listOf("Leche entera"), result.map { it.title })
+        assertTrue(result.none { it.deleted })
     }
 
     @Test

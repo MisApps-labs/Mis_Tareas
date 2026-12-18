@@ -4,7 +4,7 @@
 
 package com.ferlagod.mistareas.data.sync
 
-import android.util.Log
+import com.ferlagod.mistareas.util.SafeLog
 import androidx.room.withTransaction
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.local.TaskEntity
@@ -63,6 +63,7 @@ class CalDavSyncEngine(
     private var softError: DavException? = null
 
     override suspend fun sync() {
+        renameLegacyAliases()
         val calendars = client.propfind(homeUrl, 1, PROPFIND_CALENDARS)
             ?: throw DavException(404, "Calendar home not found")
         val remote = calendars
@@ -115,8 +116,12 @@ class CalDavSyncEngine(
                     if (cal != null) client.delete(cal.url)
                     deleteLocally(list.id)
                 }
-                // El calendario se borró en el servidor: se borra la lista.
-                cal == null -> deleteLocally(list.id)
+                // El calendario se borró en el servidor: se borra la lista, salvo que tenga cambios
+                // sin subir (entonces se desvincula y se volverá a crear como calendario propio).
+                cal == null -> {
+                    val orphaned = SyncReconcile.orphanedList(list, taskDao.getAllForList(list.id))
+                    if (orphaned == null) deleteLocally(list.id) else keepOrphaned(orphaned)
+                }
                 else -> {
                     val sharing = list.copy(sharedBy = cal.sharedBy, sharedWith = cal.sharedWith, readOnly = cal.readOnly)
                     if (list.dirty && !cal.readOnly) {
@@ -156,6 +161,24 @@ class CalDavSyncEngine(
         softError?.let { throw it }
     }
 
+    /**
+     * Versiones anteriores guardaban los alias de UID duplicado con el separador de las marcas de
+     * movimiento; una tarea activa con ese separador es un alias y pasa a llevar el suyo propio
+     * (así, al borrarla, se respeta If-Match como con cualquier otra tarea).
+     */
+    private suspend fun renameLegacyAliases() {
+        for (list in listDao.getAll()) {
+            val legacy = taskDao.getAllForList(list.id).filter { !it.deleted && Ids.isMovedTombstone(it.id) }
+            if (legacy.isEmpty()) continue
+            db.withTransaction {
+                for (task in legacy) {
+                    taskDao.hardDelete(task.id)
+                    taskDao.upsert(task.copy(id = Ids.duplicateAliasId(Ids.originalId(task.id))))
+                }
+            }
+        }
+    }
+
     private suspend fun createCalendar(list: TaskListEntity): RemoteCalendar {
         val base = slug(list.name)
         var url = DavClient.ensureSlash(DavClient.childUrl(homeUrl, base))
@@ -170,6 +193,15 @@ class CalDavSyncEngine(
             }
         }
         error("unreachable")
+    }
+
+    private suspend fun keepOrphaned(orphaned: SyncReconcile.Orphaned) = db.withTransaction {
+        val keep = orphaned.tasks.associateBy { it.id }
+        for (task in taskDao.getAllForList(orphaned.list.id)) {
+            val kept = keep[task.id]
+            if (kept == null) taskDao.hardDelete(task.id) else taskDao.upsert(kept)
+        }
+        listDao.upsert(orphaned.list)
     }
 
     private suspend fun deleteLocally(listId: String) = db.withTransaction {
@@ -215,10 +247,10 @@ class CalDavSyncEngine(
             try {
                 return pullIncremental(list, cal, previous)
             } catch (e: DavInvalidSyncTokenException) {
-                Log.i(TAG, "Token de sincronización caducado; sincronización completa", e)
+                SafeLog.i(TAG, "Token de sincronización caducado; sincronización completa", e)
             } catch (e: DavException) {
                 if (e is DavAuthException || e.code !in setOf(400, 403, 404, 405, 501)) throw e
-                Log.i(TAG, "sync-collection no disponible; sincronización completa", e)
+                SafeLog.i(TAG, "sync-collection no disponible; sincronización completa", e)
             }
         }
         pullFull(list, cal, firstLink)
@@ -246,10 +278,11 @@ class CalDavSyncEngine(
         val changed = LinkedHashMap<String, Pair<String, String?>>()
         val gone = HashSet<String>()
         var token: String? = startToken
+        var truncated = false
         // Un servidor puede trocear la respuesta (507 sobre la propia colección): se sigue pidiendo.
-        for (round in 0 until 20) {
+        for (round in 0 until MAX_SYNC_ROUNDS) {
             val result = client.syncCollection(cal.url, token)
-            var truncated = false
+            truncated = false
             for (r in result.responses) {
                 val url = DavClient.resolve(cal.url, r.href)
                 val path = DavClient.normalizePath(url)
@@ -273,6 +306,11 @@ class CalDavSyncEngine(
             }
             token = next
             if (!truncated) break
+        }
+        if (truncated) {
+            // Seguía troceada tras muchas rondas: mejor una completa que quedarse sin parte de las tareas.
+            pullFull(list, cal, firstLink = false)
+            return cal.syncToken
         }
         if (changed.isEmpty() && gone.isEmpty()) return token
 
@@ -343,7 +381,7 @@ class CalDavSyncEngine(
         if (existing == null || current == null) {
             // Nueva. Si otra lista ya usa ese UID (mismo VTODO en dos calendarios), se usa un alias.
             val clash = taskDao.get(todo.uid)
-            val id = if (clash == null) todo.uid else Ids.movedTombstoneId(todo.uid)
+            val id = if (clash == null) todo.uid else Ids.duplicateAliasId(todo.uid)
             taskDao.upsert(fromRemote(listId, id, null, todo, url, etag, raw))
             return@withTransaction
         }
@@ -362,12 +400,13 @@ class CalDavSyncEngine(
     }
 
     private suspend fun push(list: TaskListEntity, cal: RemoteCalendar) {
-        for (task in taskDao.getAllForList(list.id).filter { it.dirty }) {
+        // Los borrados primero: así una tarea que vuelve a su lista no choca con su propia marca.
+        for (task in taskDao.getAllForList(list.id).filter { it.dirty }.sortedByDescending { it.deleted }) {
             try {
                 pushTask(list, cal, task)
             } catch (e: DavException) {
                 if (e is DavAuthException) throw e
-                Log.w(TAG, "No se pudo subir la tarea ${task.id}", e)
+                SafeLog.w(TAG, "No se pudo subir una tarea", e)
                 if (softError == null) softError = e
             }
         }
@@ -377,7 +416,12 @@ class CalDavSyncEngine(
         if (task.deleted) {
             task.remoteHref?.let { href ->
                 val url = DavClient.resolve(cal.url, href)
-                val tombstone = Ids.originalId(task.id) != task.id // Marca de una tarea movida a otra lista.
+                val tombstone = Ids.isMovedTombstone(task.id) // Marca de una tarea movida a otra lista.
+                // La tarea volvió a esta lista y ocupa el mismo .ics: borrarlo la borraría a ella.
+                if (tombstone && SyncReconcile.isShadowed(task, taskDao.getAllForList(list.id))) {
+                    updateIfUnchanged(task) { taskDao.hardDelete(it.id) }
+                    return
+                }
                 try {
                     client.delete(url, ifMatch = task.remoteEtag)
                 } catch (e: DavPreconditionException) {
@@ -509,6 +553,7 @@ class CalDavSyncEngine(
     companion object {
         private const val TAG = "CalDavSync"
         private const val MULTIGET_BATCH = 40
+        private const val MAX_SYNC_ROUNDS = 20
 
         private val PROPFIND_CALENDARS = """
             <?xml version="1.0" encoding="utf-8"?>

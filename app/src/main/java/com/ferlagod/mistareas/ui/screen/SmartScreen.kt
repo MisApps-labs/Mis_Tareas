@@ -177,12 +177,7 @@ fun SmartScreen(
     }
 
     openTaskId?.let { id ->
-        val task = tasks.firstOrNull { it.task.id == id }?.task
-        if (task == null) {
-            LaunchedEffect(id) { openTaskId = null }
-        } else {
-            TaskSheet(task = task, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
-        }
+        TaskSheetFor(taskId = id, lists = lists, today = today, actions = viewModel.taskSheetActions(), onDismiss = { openTaskId = null })
     }
 }
 
@@ -196,19 +191,25 @@ private fun LazyListScope.taskGroup(
 ) {
     if (tasks.isEmpty()) return
     if (label != null) {
-        item(key = "label_$key") {
+        item(key = "label_$key", contentType = "label") {
             Spacer(modifier = Modifier.height(8.dp))
             GroupLabel(label, modifier = Modifier.animateItem())
         }
     }
-    itemsIndexed(tasks, key = { _, it -> "$key:${it.task.id}" }) { index, item ->
+    itemsIndexed(tasks, key = { _, it -> "$key:${it.task.id}" }, contentType = { _, _ -> "task" }) { index, item ->
         val color = ListColor.fromKey(item.listColor).toColor(isAppInDarkTheme())
         GroupedSwipeRow(
             shape = groupShape(index, tasks.size),
             showDivider = index < tasks.lastIndex,
             onDelete = { viewModel.deleteTasks(listOf(item.task.id)) },
             enabled = !item.listReadOnly,
-            modifier = Modifier.animateItem()
+            modifier = Modifier.animateItem().taskActions(
+                task = item.task,
+                labels = taskActionLabels(),
+                enabled = !item.listReadOnly,
+                onToggleImportant = { viewModel.setImportant(item.task.id, !item.task.important) },
+                onDelete = { viewModel.deleteTasks(listOf(item.task.id)) }
+            )
         ) {
             TaskRow(
                 task = item.task,

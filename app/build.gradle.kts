@@ -77,6 +77,14 @@ android {
             enableSplit = false
         }
     }
+    sourceSets {
+        // Esquemas exportados de Room, para probar las migraciones con datos.
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+    lint {
+        // Un error de lint para la compilación (los avisos se revisan en el informe).
+        abortOnError = true
+    }
     dependenciesInfo {
         // Sin bloque de dependencias cifrado por Google (requisito para F-Droid / builds reproducibles).
         includeInApk = false
@@ -117,10 +125,13 @@ dependencies {
     testImplementation(libs.junit)
     // org.json real en los tests (el de android.jar son solo firmas).
     testImplementation(libs.org.json)
+    // Servidor HTTP local para probar DavClient (autenticación, límites) sin red.
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

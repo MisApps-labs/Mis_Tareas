@@ -105,6 +105,11 @@
         <item quantity="many">Añadir %d tareas</item>
         <item quantity="other">Añadir %d tareas</item>
     </plurals>
+    <plurals name="share_more">
+        <item quantity="one">… y %d más</item>
+        <item quantity="many">… y %d más</item>
+        <item quantity="other">… y %d más</item>
+    </plurals>
     <string name="share_choose_list">A la lista</string>
 
     <!-- Ajustes -->
@@ -143,6 +148,8 @@
     <string name="error_network">No se puede contactar con el servidor. Revisa la dirección y la conexión.</string>
     <string name="error_not_found">No se encontró la carpeta ni calendarios de tareas en esa dirección.</string>
     <string name="error_invalid_url">La dirección del servidor no parece correcta.</string>
+    <string name="error_https_required">La dirección debe empezar por https://. Android no permite conexiones sin cifrar, que dejarían ver tu contraseña.</string>
+    <string name="error_invalid_folder">Ese nombre de carpeta no es válido (evita «.», «..» y barras invertidas).</string>
     <string name="error_server">El servidor devolvió un error (%d).</string>
     <string name="error_unknown">Algo ha fallado. Inténtalo de nuevo.</string>
     <string name="smart_input">Entrada inteligente</string>
@@ -185,6 +192,9 @@
     <string name="cd_clear_search">Borrar búsqueda</string>
     <string name="cd_done">Hecha</string>
     <string name="cd_pending">Pendiente</string>
+    <string name="cd_remove_tag">Quitar la etiqueta #%1$s</string>
+    <string name="cd_expanded">Desplegado</string>
+    <string name="cd_collapsed">Plegado</string>
     <string name="cd_mark_important">Marcar como importante</string>
     <string name="cd_unmark_important">Quitar de importantes</string>
     <string name="cd_ignore_suggestion">Ignorar sugerencia</string>

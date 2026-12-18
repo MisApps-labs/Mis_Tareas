@@ -16,6 +16,12 @@ import java.net.URLEncoder
 /** La dirección del servidor no es válida. */
 class InvalidUrlException : IllegalArgumentException("Invalid server URL")
 
+/** Se escribió una dirección `http://`: Android no permite tráfico sin cifrar y la contraseña viajaría en claro. */
+class HttpsRequiredException : IllegalArgumentException("HTTPS required")
+
+/** El nombre de carpeta WebDAV no es válido (`.`, `..`, barras invertidas o caracteres de control). */
+class InvalidFolderException : IllegalArgumentException("Invalid folder")
+
 /** No se encontró la carpeta o el servicio de calendarios. */
 class ServiceNotFoundException : DavException(404, "Service not found")
 
@@ -24,9 +30,10 @@ object AccountConnector {
 
     suspend fun connect(mode: SyncMode, serverInput: String, username: String, password: String, folder: String): SyncAccount {
         val server = normalizeServer(serverInput)
-        val client = DavClient(username.trim(), password.trim())
+        val segments = if (mode == SyncMode.WEBDAV) folderSegments(folder) else emptyList()
+        val client = DavClient(username.trim(), password.trim(), listOf(server))
         val endpoint = when (mode) {
-            SyncMode.WEBDAV -> resolveWebDavFolder(client, server, username.trim(), folder)
+            SyncMode.WEBDAV -> resolveWebDavFolder(client, server, username.trim(), segments)
             SyncMode.CALDAV -> discoverCalendarHome(client, server)
             SyncMode.NONE -> throw IllegalArgumentException("No sync mode")
         }
@@ -36,12 +43,23 @@ object AccountConnector {
     fun normalizeServer(input: String): String {
         var url = input.trim()
         if (url.isEmpty()) throw InvalidUrlException()
+        if (url.startsWith("http://", ignoreCase = true)) throw HttpsRequiredException()
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) url = "https://$url"
         url = url.trimEnd('/')
         // Si se pega la URL de la interfaz web de Nextcloud, nos quedamos con la base.
         url = url.substringBefore("/index.php").substringBefore("/apps/")
         if (url.toHttpUrlOrNull() == null) throw InvalidUrlException()
         return url
+    }
+
+    /**
+     * Segmentos de la carpeta WebDAV («Notas/MisTareas» → [Notas, MisTareas]). Se rechazan `.`, `..`,
+     * barras invertidas y caracteres de control, que podrían sacar la ruta de la carpeta del usuario.
+     */
+    fun folderSegments(folder: String): List<String> {
+        val segments = folder.trim().trim('/').split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        if (segments.any { it == "." || it == ".." || it.contains('\\') || it.any(Char::isISOControl) }) throw InvalidFolderException()
+        return segments
     }
 
     /** ¿Es Nextcloud u ownCloud? (tienen `status.php` público) */
@@ -51,7 +69,7 @@ object AccountConnector {
         return status.contains("\"installed\"") && (status.contains("Nextcloud") || status.contains("ownCloud") || status.contains("versionstring"))
     }
 
-    private suspend fun resolveWebDavFolder(client: DavClient, server: String, username: String, folder: String): String {
+    private suspend fun resolveWebDavFolder(client: DavClient, server: String, username: String, segments: List<String>): String {
         val base = if (isNextcloud(client, server)) {
             "$server/remote.php/dav/files/${URLEncoder.encode(username, "UTF-8").replace("+", "%20")}/"
         } else {
@@ -60,10 +78,12 @@ object AccountConnector {
         if (client.propfind(base, 0, PROPFIND_MIN) == null) throw ServiceNotFoundException()
 
         var url = base
-        folder.trim().trim('/').split('/').filter { it.isNotBlank() }.forEach { segment ->
-            url = DavClient.ensureSlash(DavClient.childUrl(url, segment.trim()))
+        segments.forEach { segment ->
+            url = DavClient.ensureSlash(DavClient.childUrl(url, segment))
             if (client.propfind(url, 0, PROPFIND_MIN) == null) client.mkcol(url)
         }
+        // Defensa extra: la carpeta final siempre cuelga de la base.
+        if (!url.startsWith(base)) throw InvalidFolderException()
         return url
     }
 

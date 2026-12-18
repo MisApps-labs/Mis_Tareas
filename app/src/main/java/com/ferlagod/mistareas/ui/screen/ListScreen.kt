@@ -16,12 +16,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +71,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,7 +85,6 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.domain.ShopCategorizer
 import com.ferlagod.mistareas.domain.ShopCategory
-import com.ferlagod.mistareas.ui.components.label
 import com.ferlagod.mistareas.ui.MainViewModel
 import com.ferlagod.mistareas.ui.components.ConfirmDestructiveDialog
 import com.ferlagod.mistareas.ui.components.EmptyState
@@ -91,6 +94,8 @@ import com.ferlagod.mistareas.ui.components.QuickAddBar
 import com.ferlagod.mistareas.ui.components.READABLE_MAX_WIDTH
 import com.ferlagod.mistareas.ui.components.TaskRow
 import com.ferlagod.mistareas.ui.components.groupShape
+import com.ferlagod.mistareas.ui.components.label
+import com.ferlagod.mistareas.ui.components.labelRes
 import com.ferlagod.mistareas.ui.components.listIconFor
 import com.ferlagod.mistareas.ui.components.rememberReorderState
 import com.ferlagod.mistareas.ui.components.reorderable
@@ -112,7 +117,11 @@ fun ListScreen(
     }
     val list = loaded.second
     if (loaded.first && (list == null || list.deleted)) {
-        LaunchedEffect(Unit) { onBack() }
+        LaunchedEffect(Unit) {
+            // Un aviso o intent apuntaba a una lista que no existe: se olvida.
+            if (viewModel.pendingOpenTask.value?.listId == listId) viewModel.pendingOpenTask.value = null
+            onBack()
+        }
         return
     }
     if (list == null) return
@@ -175,6 +184,8 @@ fun ListScreen(
         else pendingSorted.groupBy { ShopCategorizer.categorize(it.title, overrides) }.toSortedMap(compareBy { it.ordinal }).toList()
     }
     val completed = remember(tasks) { tasks.filter { it.done }.sortedByDescending { it.completedAt ?: it.updatedAt } }
+
+    val actionLabels = taskActionLabels()
 
     // Orden provisional mientras se arrastra una tarea.
     var dragOrder by remember { mutableStateOf<List<TaskEntity>?>(null) }
@@ -314,16 +325,22 @@ fun ListScreen(
                 }
 
                 sections.forEach { (category, items) ->
-                    item(key = "section:" + category.name) {
+                    item(key = "section:" + category.name, contentType = "section_header") {
                         SectionHeader(category, items.size, Modifier.animateItem())
                     }
-                    itemsIndexed(items, key = { _, task -> task.id }) { index, task ->
+                    itemsIndexed(items, key = { _, task -> task.id }, contentType = { _, _ -> "task" }) { index, task ->
                         GroupedSwipeRow(
                             shape = groupShape(index, items.size),
                             showDivider = index < items.lastIndex,
                             onDelete = { viewModel.deleteTasks(listOf(task.id)) },
-                        enabled = !readOnly,
-                            modifier = Modifier.animateItem()
+                            enabled = !readOnly,
+                            modifier = Modifier.animateItem().taskActions(
+                                task = task,
+                                labels = actionLabels,
+                                enabled = !readOnly,
+                                onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
+                                onDelete = { viewModel.deleteTasks(listOf(task.id)) }
+                            )
                         ) {
                             TaskRow(
                                 task = task,
@@ -332,20 +349,37 @@ fun ListScreen(
                                 onToggleDone = { viewModel.setDone(task.id, it) },
                                 onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
                                 onClick = { openTaskId = task.id },
-                                enabled = !readOnly
+                                enabled = !readOnly,
+                                subtasks = subtaskCounts[task.uid]
                             )
                         }
                     }
                 }
 
-                if (list.sort != SortMode.CATEGORY) itemsIndexed(rows, key = { _, row -> row.first.id }) { index, (task, depth) ->
+                if (list.sort != SortMode.CATEGORY) itemsIndexed(rows, key = { _, row -> row.first.id }, contentType = { _, _ -> "task" }) { index, (task, depth) ->
                     val dragging = reorderState.draggingKey == task.id
+                    // Para TalkBack y acceso por interruptores: lo mismo que arrastrar o deslizar.
+                    val topIndex = if (list.sort == SortMode.MANUAL && !readOnly && depth == 0) pendingSorted.indexOfFirst { it.id == task.id } else -1
+                    fun move(by: Int) {
+                        val order = pendingSorted.map { it.id }.toMutableList()
+                        java.util.Collections.swap(order, topIndex, topIndex + by)
+                        viewModel.reorderTasks(order)
+                    }
                     GroupedSwipeRow(
                         shape = groupShape(index, rows.size),
                         showDivider = index < rows.lastIndex,
                         onDelete = { viewModel.deleteTasks(listOf(task.id)) },
                         enabled = !readOnly,
                         modifier = (if (dragging) Modifier else Modifier.animateItem())
+                            .taskActions(
+                                task = task,
+                                labels = actionLabels,
+                                enabled = !readOnly,
+                                onMoveUp = if (topIndex > 0) ({ move(-1) }) else null,
+                                onMoveDown = if (topIndex >= 0 && topIndex < pendingSorted.lastIndex) ({ move(1) }) else null,
+                                onToggleImportant = { viewModel.setImportant(task.id, !task.important) },
+                                onDelete = { viewModel.deleteTasks(listOf(task.id)) }
+                            )
                             .reorderable(
                                 state = reorderState,
                                 key = task.id,
@@ -369,7 +403,7 @@ fun ListScreen(
                 }
 
                 if (completed.isNotEmpty()) {
-                    item(key = "completed_header") {
+                    item(key = "completed_header", contentType = "completed_header") {
                         CompletedHeader(
                             count = completed.size,
                             expanded = showCompleted,
@@ -379,7 +413,7 @@ fun ListScreen(
                         )
                     }
                     if (showCompleted) {
-                        itemsIndexed(completed, key = { _, task -> "done:" + task.id }) { index, task ->
+                        itemsIndexed(completed, key = { _, task -> "done:" + task.id }, contentType = { _, _ -> "completed_task" }) { index, task ->
                             GroupedSwipeRow(
                                 shape = groupShape(index, completed.size),
                                 showDivider = index < completed.lastIndex,
@@ -439,7 +473,7 @@ fun ListScreen(
             viewModel = viewModel,
             onSendAsText = {
                 showShare = false
-                shareList(context, list.name, rows.map { it.first })
+                shareList(context, list.name, rows.map { it.first }, sections)
             },
             onDismiss = { showShare = false }
         )
@@ -451,7 +485,7 @@ fun ListScreen(
             title = stringResource(if (sharedBy != null) R.string.leave_list_title else R.string.delete_list_title),
             message = if (sharedBy != null) stringResource(R.string.leave_list_message, list.name, sharedBy)
             else pluralStringResource(R.plurals.delete_list_message, tasks.size, list.name, tasks.size),
-            confirmLabel = stringResource(R.string.delete),
+            confirmLabel = stringResource(if (sharedBy != null) R.string.leave_list else R.string.delete),
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
@@ -526,12 +560,15 @@ private fun ListMenu(
 @Composable
 private fun CompletedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit, onClear: (() -> Unit)?, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (expanded) 0f else -90f, label = "chevron")
+    val state = stringResource(if (expanded) R.string.cd_expanded else R.string.cd_collapsed)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 20.dp, bottom = 4.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onToggle)
+            .semantics { stateDescription = state }
     ) {
         Icon(
             Icons.Rounded.ExpandMore,
@@ -565,6 +602,7 @@ private fun SectionHeader(category: ShopCategory, count: Int, modifier: Modifier
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 8.dp, end = 12.dp, top = 16.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) { heading() }
     ) {
         Text(category.emoji, style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.width(8.dp))
@@ -590,10 +628,23 @@ private fun ReadOnlyBanner(owner: String, modifier: Modifier = Modifier) {
 }
 
 /** Comparte las tareas pendientes como texto (WhatsApp, Telegram, correo…). */
-private fun shareList(context: android.content.Context, name: String, pending: List<TaskEntity>) {
+private fun shareList(
+    context: android.content.Context,
+    name: String,
+    pending: List<TaskEntity>,
+    sections: List<Pair<ShopCategory, List<TaskEntity>>> = emptyList()
+) {
     val text = buildString {
         append(name).append('\n')
-        pending.forEach { append("☐ ").append(it.title).append('\n') }
+        if (sections.isEmpty()) {
+            pending.forEach { append("☐ ").append(it.title).append('\n') }
+        } else {
+            // Con secciones del súper, en el mismo orden de recorrido que en pantalla.
+            sections.forEach { (category, items) ->
+                append('\n').append(category.emoji).append(' ').append(context.getString(category.labelRes())).append('\n')
+                items.forEach { append("☐ ").append(it.title).append('\n') }
+            }
+        }
     }.trimEnd()
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

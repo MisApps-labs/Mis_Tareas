@@ -10,6 +10,8 @@ import android.content.Intent
 import com.ferlagod.mistareas.data.TaskRepository
 import com.ferlagod.mistareas.data.local.AppDatabase
 import com.ferlagod.mistareas.data.sync.SyncWorker
+import com.ferlagod.mistareas.util.SafeLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,20 +35,37 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_FIRE -> fire(context, taskId!!, intent.getLongExtra(EXTRA_AT, -1L).takeIf { it > 0 })
                     ACTION_DONE -> {
                         Reminders.dismiss(context, taskId!!)
-                        TaskRepository.getInstance(context).setDone(taskId, true)
-                        SyncWorker.enqueueWhenOnline(context)
+                        if (!isStale(context, taskId, intent)) {
+                            TaskRepository.getInstance(context).setDone(taskId, true)
+                            SyncWorker.enqueueWhenOnline(context)
+                        }
                     }
                     ACTION_SNOOZE, ACTION_SNOOZE_SHORT -> {
                         Reminders.dismiss(context, taskId!!)
+                        if (isStale(context, taskId, intent)) return@launch
                         val delay = if (action == ACTION_SNOOZE_SHORT) SNOOZE_SHORT_MS else SNOOZE_MS
                         TaskRepository.getInstance(context).setReminder(taskId, System.currentTimeMillis() + delay)
                         SyncWorker.enqueueWhenOnline(context)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("Reminders", "No se pudo atender el aviso", e)
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    /**
+     * Acción de una notificación antigua: la tarea ya se completó, se borró o su aviso cambió
+     * (p. ej. una repetitiva ya avanzada). Aplicarla la avanzaría otra vez.
+     */
+    private suspend fun isStale(context: Context, taskId: String, intent: Intent): Boolean {
+        val at = intent.getLongExtra(EXTRA_AT, -1L).takeIf { it > 0 } ?: return false
+        val task = AppDatabase.getInstance(context).taskDao().get(taskId) ?: return true
+        return task.done || task.deleted || !Reminders.isCurrent(context, task, at)
     }
 
     private suspend fun fire(context: Context, taskId: String, scheduledAt: Long?) {
@@ -84,9 +103,13 @@ class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in HANDLED) return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch {
             try {
                 Reminders.rescheduleAll(context, showMissed = intent.action == Intent.ACTION_BOOT_COMPLETED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SafeLog.w("SystemEvents", "No se pudieron reprogramar los avisos", e)
             } finally {
                 pending.finish()
             }
@@ -94,6 +117,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
     }
 
     private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val HANDLED = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

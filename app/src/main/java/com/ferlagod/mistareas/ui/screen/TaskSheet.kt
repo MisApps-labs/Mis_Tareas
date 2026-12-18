@@ -4,11 +4,11 @@
 
 package com.ferlagod.mistareas.ui.screen
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,10 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,11 +58,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.local.TaskEntity
 import com.ferlagod.mistareas.data.local.TaskListEntity
@@ -83,6 +91,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 
 /** Acciones del detalle de una tarea. */
 class TaskSheetActions(
@@ -124,8 +136,31 @@ fun MainViewModel.taskSheetActions() = TaskSheetActions(
 )
 
 /**
- * Detalle de una tarea. El título y las notas se guardan al cerrar la hoja; el resto
- * (fecha, importante, lista) se aplica al momento.
+ * Detalle de la tarea [taskId], observada por su id: aunque deje de cumplir el filtro de la
+ * pantalla que la abrió (deja de ser importante, cambia de fecha…), la hoja sigue abierta.
+ * Se cierra sola si la tarea se borra.
+ */
+@Composable
+fun TaskSheetFor(
+    taskId: String,
+    lists: List<TaskListEntity>,
+    today: LocalDate,
+    actions: TaskSheetActions,
+    onDismiss: () -> Unit
+) {
+    var loaded by remember(taskId) { mutableStateOf(false) }
+    val task by remember(taskId) { actions.observeTask(taskId).onEach { loaded = true } }.collectAsStateWithLifecycle(null)
+    val current = task?.takeIf { !it.deleted }
+    if (current != null) {
+        TaskSheet(task = current, lists = lists, today = today, actions = actions, onDismiss = onDismiss)
+    } else if (loaded) {
+        LaunchedEffect(taskId) { onDismiss() }
+    }
+}
+
+/**
+ * Detalle de una tarea. El título y las notas se guardan mientras se escribe (con una pequeña
+ * espera) y al cerrar la hoja; el resto (fecha, importante, lista) se aplica al momento.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,6 +176,18 @@ fun TaskSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var notes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
+    // Último título y notas que llegaron de la base de datos: si el usuario no ha tocado el campo
+    // desde entonces, un cambio que llegue de fuera (sincronización) se muestra en vez de pisarlo.
+    var baseTitle by rememberSaveable(task.id) { mutableStateOf(task.title) }
+    var baseNotes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
+    LaunchedEffect(task.id, task.title) {
+        if (title.trim() == baseTitle.trim()) title = task.title
+        baseTitle = task.title
+    }
+    LaunchedEffect(task.id, task.notes) {
+        if (notes.trimEnd() == baseNotes.trimEnd()) notes = task.notes
+        baseNotes = task.notes
+    }
     var showDatePicker by remember { mutableStateOf(false) }
     val isDark = isAppInDarkTheme()
     val accent = ListColor.fromKey(lists.firstOrNull { it.id == task.listId }?.color).toColor(isDark)
@@ -154,11 +201,21 @@ fun TaskSheet(
 
     val latestTitle by rememberUpdatedState(title)
     val latestNotes by rememberUpdatedState(notes)
-    fun saveAndClose() {
-        if (latestTitle.isNotBlank() && (latestTitle != task.title || latestNotes != task.notes)) {
-            actions.onSaveText(task.id, latestTitle.trim(), latestNotes.trimEnd())
+    val latestTask by rememberUpdatedState(task)
+    fun saveText() {
+        val t = latestTitle.trim()
+        val n = latestNotes.trimEnd()
+        if (t.isNotBlank() && (t != latestTask.title || n != latestTask.notes)) {
+            actions.onSaveText(latestTask.id, t, n)
         }
+    }
+    fun saveAndClose() {
+        saveText()
         onDismiss()
+    }
+    LaunchedEffect(task.id, title, notes) {
+        delay(600)
+        if (!listReadOnly) saveText()
     }
 
     ModalBottomSheet(
@@ -179,9 +236,10 @@ fun TaskSheet(
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(end = 14.dp, top = 4.dp, bottom = 4.dp)) {
-                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp)
+                        CheckCircle(checked = task.done, color = accent, onToggle = { actions.onSetDone(task.id, !task.done) }, size = 26.dp, enabled = !listReadOnly, label = task.title)
                         BasicTextField(
                             value = title,
+                            readOnly = listReadOnly,
                             onValueChange = { title = it.replace("\n", " ") },
                             textStyle = MaterialTheme.typography.titleMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -211,6 +269,7 @@ fun TaskSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         BasicTextField(
                             value = notes,
+                            readOnly = listReadOnly,
                             onValueChange = { notes = it },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                             cursorBrush = SolidColor(accent),
@@ -248,7 +307,7 @@ fun TaskSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Fecha límite
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            if (!listReadOnly || task.dueDate != null) LockedIf(listReadOnly) { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -256,9 +315,9 @@ fun TaskSheet(
                         Text(stringResource(R.string.due_date), style = MaterialTheme.typography.bodyLarge)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val due = task.dueDate
                         if (due != null) {
@@ -298,31 +357,37 @@ fun TaskSheet(
                 }
             }
 
+            } // LockedIf (fecha límite)
+
             Spacer(modifier = Modifier.height(14.dp))
 
             // Repetición
-            RepeatCard(rrule = task.rrule, onSet = { actions.onSetRepeat(task.id, it) })
+            LockedIf(listReadOnly) { RepeatCard(rrule = task.rrule, onSet = { actions.onSetRepeat(task.id, it) }) }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             // Recordatorio
-            ReminderCard(
-                reminderAt = task.reminderAt,
-                dueDate = task.dueDate,
-                today = today,
-                onSet = { actions.onSetReminder(task.id, it) }
-            )
+            LockedIf(listReadOnly) {
+                ReminderCard(
+                    reminderAt = task.reminderAt,
+                    dueDate = task.dueDate,
+                    today = today,
+                    onSet = { actions.onSetReminder(task.id, it) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             // Importante
-            Surface(
+            LockedIf(listReadOnly) { Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
-                onClick = { actions.onSetImportant(task.id, !task.important) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                // Toda la fila es un único interruptor (un solo foco en TalkBack).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier
+                    .toggleable(value = task.important, role = Role.Switch, onValueChange = { actions.onSetImportant(task.id, it) })
+                    .padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Icon(
                         if (task.important) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = null,
@@ -331,9 +396,9 @@ fun TaskSheet(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(stringResource(R.string.important), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = task.important, onCheckedChange = { actions.onSetImportant(task.id, it) })
+                    Switch(checked = task.important, onCheckedChange = null)
                 }
-            }
+            } }
 
             Spacer(modifier = Modifier.height(14.dp))
             TagsCard(tags = task.tagList, allTags = allTags, enabled = !listReadOnly, onSet = { actions.onSetTags(task.id, it) })
@@ -343,7 +408,8 @@ fun TaskSheet(
                 SectionCard(current = section, onSelect = { actions.onSetSection(title.ifBlank { task.title }, it) })
             }
 
-            if (lists.size > 1) {
+            // En una lista compartida de solo lectura no se puede mover ni borrar.
+            if (lists.size > 1 && !listReadOnly) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     stringResource(R.string.in_list),
@@ -354,11 +420,13 @@ fun TaskSheet(
                 ListChips(lists = lists.filter { !it.readOnly || it.id == task.listId }, selectedId = task.listId, onSelect = { actions.onMove(task.id, it) })
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            SheetAction(Icons.Rounded.DeleteOutline, stringResource(R.string.delete_task), tint = AccentRed, onClick = {
-                actions.onDelete(task.id)
-                onDismiss()
-            })
+            if (!listReadOnly) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SheetAction(Icons.Rounded.DeleteOutline, stringResource(R.string.delete_task), tint = AccentRed, onClick = {
+                    actions.onDelete(task.id)
+                    onDismiss()
+                })
+            }
         }
     }
 
@@ -396,4 +464,28 @@ private fun DateChip(label: String, onClick: () -> Unit) {
         shape = RoundedCornerShape(10.dp),
         colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.onSurface)
     )
+}
+
+/**
+ * Muestra [content] tal cual o, si [locked], atenuado y sin responder a toques
+ * (lista compartida de solo lectura: se ve la información pero no se puede cambiar).
+ */
+@Composable
+private fun LockedIf(locked: Boolean, content: @Composable () -> Unit) {
+    if (!locked) {
+        content()
+        return
+    }
+    Box(modifier = Modifier.alpha(0.6f).semantics { disabled() }) {
+        content()
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+        )
+    }
 }

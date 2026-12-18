@@ -6,6 +6,7 @@ package com.ferlagod.mistareas.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ferlagod.mistareas.R
 import com.ferlagod.mistareas.data.TaskRepository
@@ -16,6 +17,7 @@ import com.ferlagod.mistareas.data.local.TaskListEntity
 import com.ferlagod.mistareas.data.local.TaskWithList
 import com.ferlagod.mistareas.data.model.ListColor
 import com.ferlagod.mistareas.data.pref.AppSettings
+import com.ferlagod.mistareas.data.pref.SyncAccountSummary
 import com.ferlagod.mistareas.data.pref.SyncMode
 import com.ferlagod.mistareas.data.pref.ThemeMode
 import com.ferlagod.mistareas.data.remote.DavException
@@ -26,6 +28,7 @@ import com.ferlagod.mistareas.data.sync.SyncRepository
 import com.ferlagod.mistareas.data.sync.toSyncError
 import com.ferlagod.mistareas.domain.QuickAddParser
 import com.ferlagod.mistareas.util.LanguageManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -65,7 +69,7 @@ data class OpenTask(val listId: String, val taskId: String)
 /** Texto compartido desde otra app, pendiente de decidir a qué lista va. */
 data class SharedText(val lines: List<String>)
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
+class MainViewModel(app: Application, private val savedState: SavedStateHandle) : AndroidViewModel(app) {
 
     private val repo = TaskRepository.getInstance(app)
     private val sync = SyncRepository.getInstance(app)
@@ -74,7 +78,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = appSettings.state
     val syncState = sync.state
-    val account = sync.account
+    /** Cuenta conectada, sin la contraseña (la interfaz no la necesita). */
+    val account: StateFlow<SyncAccountSummary?> = sync.account
+        .map { it?.summary() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, sync.account.value?.summary())
     val lastSync = sync.lastSync
 
     private val _today = MutableStateFlow(LocalDate.now())
@@ -100,10 +107,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     /** Texto recibido con "Compartir" o petición de "Nueva tarea" desde el acceso directo. */
-    val pendingShare = MutableStateFlow<SharedText?>(null)
+    // Se guarda en el estado de la actividad: si Android cierra la app mientras el usuario está
+    // en otra, al volver el diálogo sigue ahí (solo si cabe holgado en el Bundle).
+    val pendingShare = MutableStateFlow(savedState.get<ArrayList<String>>(KEY_SHARE)?.let(::SharedText))
     val pendingNewTask = MutableStateFlow(false)
     val pendingOpenTask = MutableStateFlow<OpenTask?>(null)
     val pendingOpenToday = MutableStateFlow(false)
+
+    init {
+        viewModelScope.launch {
+            pendingShare.collect { shared ->
+                if (shared != null && shared.lines.sumOf { it.length } <= MAX_SAVED_SHARE_CHARS) {
+                    savedState[KEY_SHARE] = ArrayList(shared.lines)
+                } else {
+                    savedState.remove<ArrayList<String>>(KEY_SHARE)
+                }
+            }
+        }
+    }
 
     /** Secciones del súper que el usuario ha elegido a mano (lo aprendido). */
     val categoryOverrides: StateFlow<Map<String, ShopCategory>> = repo.observeCategoryOverrides()
@@ -134,6 +155,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun triggerSync() = sync.requestSync(delayMs = 0)
 
+    /** Cada minuto con la app abierta: cambio de día y, si toca, sincronización. */
+    fun foregroundTick(minute: Long) {
+        refreshToday()
+        val anyShared = lists.value.any { it.sharedBy != null || it.sharedWith != null }
+        if (shouldPollNow(minute, account.value?.mode, anyShared)) triggerSync()
+    }
+
     fun listFlow(id: String): Flow<TaskListEntity?> = repo.observeList(id)
     fun tasksFlow(listId: String): Flow<List<TaskEntity>> = repo.observeTasks(listId)
     fun taskFlow(id: String): Flow<TaskEntity?> = repo.observeTask(id)
@@ -162,16 +190,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val now = LocalTime.now()
-            var withReminder = false
-            for (line in lines) {
+            val tasks = lines.map { line ->
                 val parsed = if (smart && settings.value.smartInput) QuickAddParser.parse(line, today.value) else QuickAddParser.Result(line)
                 // "a las 17": aviso a esa hora el día escrito o, si no se dijo, hoy (o mañana si ya pasó).
                 val reminder = parsed.reminder(today.value, now)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
                 val due = parsed.effectiveDue(today.value, now) ?: forceDue
-                repo.addTask(listId, parsed.title, due, parsed.important || forceImportant, reminderAt = reminder, rrule = parsed.rrule, tags = parsed.tags)
-                if (reminder != null) withReminder = true
+                TaskRepository.NewTask(parsed.title, due, parsed.important || forceImportant, reminder, parsed.rrule, parsed.tags)
             }
-            if (withReminder) checkNotificationPermission()
+            // Todas en una transacción: pegar 100 líneas no son 100 escrituras ni 100 sincronizaciones.
+            repo.addNewTasks(listId, tasks)
+            if (tasks.any { it.reminderAt != null }) checkNotificationPermission()
         }
     }
 
@@ -239,9 +267,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _events.emit(UiEvent.Message(res.getQuantityString(R.plurals.tasks_added_to, lines.size, lines.size, name)))
     }
 
+    /** Texto compartido desde otra app (acotado: cualquier app puede enviarlo). */
     fun receiveSharedText(text: String?) {
-        val lines = splitLines(text.orEmpty())
-        if (lines.isNotEmpty()) pendingShare.value = SharedText(lines)
+        if (text.isNullOrEmpty()) return
+        viewModelScope.launch(Dispatchers.Default) {
+            val lines = sharedLines(text)
+            if (lines.isNotEmpty()) pendingShare.value = SharedText(lines)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -303,6 +335,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private val BULLET = Regex("""^\s*(?:[-*+•·▪◦]\s*(?:\[[ xX]]\s*)?|\d+[.)]\s+|☐\s*|☑\s*|✓\s*)""")
 
         /** Una tarea por línea, sin viñetas ni casillas de Markdown. */
+        /** Límites para el texto compartido: más allá no tiene sentido como lista de tareas. */
+        const val MAX_SHARED_CHARS = 200_000
+        const val MAX_SHARED_LINES = 500
+        private const val KEY_SHARE = "pending_share"
+        private const val MAX_SAVED_SHARE_CHARS = 50_000
+
+        /**
+         * Con listas compartidas en Nextcloud Tasks se mira cada minuto (para ver enseguida lo que
+         * tachan otros); en el resto de casos, cada 10 minutos basta (lo propio se sube al editar).
+         */
+        fun shouldPollNow(minute: Long, mode: SyncMode?, anyShared: Boolean): Boolean = when {
+            mode == null -> false
+            mode == SyncMode.CALDAV && anyShared -> true
+            else -> minute % SLOW_POLL_MINUTES == 0L
+        }
+        private const val SLOW_POLL_MINUTES = 10L
+
+        fun sharedLines(text: String): List<String> =
+            splitLines(text.take(MAX_SHARED_CHARS)).take(MAX_SHARED_LINES)
+
         fun splitLines(text: String): List<String> =
             text.lines().map { it.replace(BULLET, "").trim() }.filter { it.isNotEmpty() }
     }

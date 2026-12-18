@@ -13,8 +13,9 @@
     <!--
       Avisos a la hora exacta. En Android 13+ USE_EXACT_ALARM se concede al instalar (Android 14+
       deniega por defecto SCHEDULE_EXACT_ALARM). Google Play solo lo admite en apps cuyo fin
-      principal sea de alarmas o calendario: si se publica allí y lo rechazan, basta con quitarlo
-      y la app seguirá pidiendo SCHEDULE_EXACT_ALARM desde Ajustes.
+      principal sea de alarmas o calendario: si se publica allí y lo rechazan, hay que quitar
+      USE_EXACT_ALARM y además el android:maxSdkVersion="32" de SCHEDULE_EXACT_ALARM; así la app
+      pedirá SCHEDULE_EXACT_ALARM desde Ajustes también en Android 13+.
     -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />

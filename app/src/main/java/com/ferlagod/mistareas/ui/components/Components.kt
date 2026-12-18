@@ -36,14 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Sync
@@ -63,14 +63,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,10 +89,11 @@ import com.ferlagod.mistareas.data.sync.SyncState
 import com.ferlagod.mistareas.ui.theme.AccentGreen
 import com.ferlagod.mistareas.ui.theme.AccentRed
 import com.ferlagod.mistareas.ui.theme.AccentStar
+import com.ferlagod.mistareas.ui.theme.contentColorOn
 import com.ferlagod.mistareas.ui.theme.isAppInDarkTheme
 import com.ferlagod.mistareas.ui.theme.toColor
-import kotlinx.coroutines.delay
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /** Ancho máximo cómodo de lectura en tablets y plegables. */
 val READABLE_MAX_WIDTH = 720.dp
@@ -103,7 +105,9 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 12.dp, bottom = 8.dp, top = 4.dp)
+        modifier = modifier
+            .padding(start = 12.dp, bottom = 8.dp, top = 4.dp)
+            .semantics { heading() }
     )
 }
 
@@ -166,13 +170,6 @@ fun EmptyState(icon: ImageVector, title: String, modifier: Modifier = Modifier, 
 /** Icono del estado de sincronización (gira mientras sincroniza). */
 @Composable
 fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
-    val transition = rememberInfiniteTransition(label = "sync")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "angle"
-    )
     val (icon, tint, description) = when (state) {
         SyncState.Disabled -> Triple(Icons.Rounded.CloudOff, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), stringResource(R.string.sync_configure))
         SyncState.Idle -> Triple(Icons.Rounded.CloudDone, MaterialTheme.colorScheme.onSurfaceVariant, stringResource(R.string.sync_now))
@@ -180,13 +177,24 @@ fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
         is SyncState.Failed -> Triple(Icons.Rounded.ErrorOutline, AccentRed, stringResource(R.string.sync_error))
     }
     IconButton(onClick = onClick) {
+        // La animación solo existe mientras se sincroniza; el giro se aplica al dibujar.
+        val rotation = if (state == SyncState.Syncing) {
+            val transition = rememberInfiniteTransition(label = "sync")
+            val angle = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -360f,
+                animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+                label = "angle"
+            )
+            Modifier.graphicsLayer { rotationZ = angle.value }
+        } else Modifier
         Icon(
             imageVector = icon,
             contentDescription = description,
             tint = tint,
             modifier = Modifier
                 .size(22.dp)
-                .rotate(if (state == SyncState.Syncing) angle else 0f)
+                .then(rotation)
         )
     }
 }
@@ -195,16 +203,28 @@ fun SyncStatusIconButton(state: SyncState, onClick: () -> Unit) {
  * Casilla redonda del color de la lista. Al marcarla se rellena con un pequeño rebote.
  */
 @Composable
-fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+fun CheckCircle(
+    checked: Boolean,
+    color: Color,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    enabled: Boolean = true,
+    /** Qué se marca (el título de la tarea), para TalkBack. */
+    label: String? = null
+) {
     val fill by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "fill")
     val doneLabel = stringResource(R.string.cd_done)
     val pendingLabel = stringResource(R.string.cd_pending)
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onToggle)
-            .semantics { stateDescription = if (checked) doneLabel else pendingLabel },
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+            .semantics {
+                stateDescription = if (checked) doneLabel else pendingLabel
+                if (label != null) contentDescription = label
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -284,7 +304,7 @@ fun TaskRow(
             .padding(start = 4.dp + 28.dp * indent.coerceAtMost(3), end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CheckCircle(checked = done, color = accent, onToggle = { if (enabled) optimisticDone = !optimisticDone })
+        CheckCircle(checked = done, color = accent, onToggle = { if (enabled) optimisticDone = !optimisticDone }, label = task.title)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -306,7 +326,7 @@ fun TaskRow(
                 Icon(
                     if (task.important) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (task.important) AccentStar else MaterialTheme.colorScheme.outlineVariant,
+                    tint = if (task.important) AccentStar else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -320,8 +340,10 @@ fun TaskRow(
 @Composable
 private fun TaskMetaLine(task: TaskEntity, today: LocalDate, done: Boolean, listName: String?, listColor: Color?, subtasks: Pair<Int, Int>?) {
     val due = task.dueDate
-    val reminder = task.reminderAt?.takeIf { !done }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
-    val tags = task.tagList
+    val reminder = remember(task.reminderAt, done) {
+        task.reminderAt?.takeIf { !done }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
+    }
+    val tags = remember(task.tags) { task.tagList }
     if (due == null && task.notes.isBlank() && listName == null && reminder == null && !task.repeats && tags.isEmpty() && subtasks == null) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -427,22 +449,18 @@ fun ColorPalette(selected: ListColor, onSelect: (ListColor) -> Unit, modifier: M
     val isDark = isAppInDarkTheme()
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         ListColor.entries.forEach { listColor ->
             val color = listColor.toColor(isDark)
             val isSelected = selected == listColor
             val label = listColor.label()
+            // Zona táctil de 48 dp alrededor del círculo de 34 dp.
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(color)
-                    .border(
-                        BorderStroke(if (isSelected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.85f else 0f)),
-                        CircleShape
-                    )
                     .clickable(role = Role.RadioButton) { onSelect(listColor) }
                     .semantics {
                         contentDescription = label
@@ -450,7 +468,19 @@ fun ColorPalette(selected: ListColor, onSelect: (ListColor) -> Unit, modifier: M
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            BorderStroke(if (isSelected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.85f else 0f)),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null, tint = contentColorOn(color), modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
